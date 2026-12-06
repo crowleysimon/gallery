@@ -385,6 +385,22 @@ class ViewerViewModelTest {
     }
 
     @Test
+    fun rotationResetsWhenAdvancingToAnotherItem() = runTest(main.testDispatcher) {
+        val repository = newRepository(count = 5)
+        val first = repository.page(LibraryQuery(), 0, 1).single()
+        val viewModel = newViewModel(repository)
+        viewModel.start(ViewerSource.photos(), first.uri)
+        awaitUntil { !viewModel.state.value.loading }
+
+        viewModel.rotate()
+        assertEquals(1, viewModel.state.value.rotationQuarterTurns)
+
+        viewModel.next()
+        advanceUntilIdle()
+        assertEquals(0, viewModel.state.value.rotationQuarterTurns)
+    }
+
+    @Test
     fun panAtFitIsANoOp() = runTest(main.testDispatcher) {
         val repository = newRepository(count = 5)
         val first = repository.page(LibraryQuery(), 0, 1).single()

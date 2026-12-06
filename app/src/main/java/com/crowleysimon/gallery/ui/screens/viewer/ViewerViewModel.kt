@@ -335,6 +335,7 @@ class ViewerViewModel @Inject constructor(
                 item = item,
                 index = index,
                 zoom = ZoomRules.fit(),
+                rotationQuarterTurns = 0,
                 // A video has no chrome toggle (OK and Call are playback), so
                 // landing on one must never inherit a hidden photo chrome.
                 chromeVisible = if (item.type == MediaType.VIDEO) true else it.chromeVisible,
