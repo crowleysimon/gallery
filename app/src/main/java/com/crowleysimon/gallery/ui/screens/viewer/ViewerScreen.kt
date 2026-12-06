@@ -272,7 +272,11 @@ fun ViewerScreen(
 
     BackHandler {
         when {
-            actionsOpen -> actionsOpen = false
+            actionsOpen -> {
+                actionsOpen = false
+                focusRequester.requestFocus()
+            }
+
             latestState.slideshow -> latestCallbacks.onAnyKey()
             else -> latestCallbacks.close()
         }
@@ -449,22 +453,25 @@ fun ViewerScreen(
                 }
             }
         }
-    }
 
-    val current = state.item
-    if (actionsOpen && current != null) {
-        ViewerActionsMenu(
-            isFavorite = state.isFavorite,
-            isVideo = current.type == MediaType.VIDEO,
-            isExternal = state.isExternal,
-            onToggleFavorite = callbacks.toggleFavorite,
-            onShare = { callbacks.onShare(current.uri) },
-            onDelete = { callbacks.onDelete(current.uri) },
-            onDetails = { callbacks.onDetails(current.uri) },
-            onSlideshow = callbacks.toggleSlideshow,
-            onRotate = callbacks.rotate,
-            onDismiss = { actionsOpen = false },
-        )
+        val current = state.item
+        if (actionsOpen && current != null) {
+            ViewerActionsMenu(
+                isFavorite = state.isFavorite,
+                isVideo = current.type == MediaType.VIDEO,
+                isExternal = state.isExternal,
+                onToggleFavorite = callbacks.toggleFavorite,
+                onShare = { callbacks.onShare(current.uri) },
+                onDelete = { callbacks.onDelete(current.uri) },
+                onDetails = { callbacks.onDetails(current.uri) },
+                onSlideshow = callbacks.toggleSlideshow,
+                onRotate = callbacks.rotate,
+                onDismiss = {
+                    actionsOpen = false
+                    focusRequester.requestFocus()
+                },
+            )
+        }
     }
 }
 

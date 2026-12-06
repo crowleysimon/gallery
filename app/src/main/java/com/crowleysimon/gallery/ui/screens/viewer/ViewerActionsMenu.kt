@@ -3,13 +3,13 @@ package com.crowleysimon.gallery.ui.screens.viewer
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.crowleysimon.gallery.R
-import com.crowleysimon.gallery.ui.components.NumberedMenuDialog
 import com.crowleysimon.gallery.ui.components.NumberedMenuEntry
+import com.crowleysimon.gallery.ui.components.NumberedMenuOverlay
 
 /**
- * The viewer's actions overlay. It is deliberately a dialog rather than a
- * pushed route: leaving composition would dispose the player and the viewer's
- * loaded sequence.
+ * The viewer's actions overlay. It stays in composition rather than becoming a
+ * dialog window or a pushed route: leaving composition would dispose the player
+ * and the viewer's loaded sequence.
  */
 @Composable
 internal fun ViewerActionsMenu(
@@ -45,10 +45,11 @@ internal fun ViewerActionsMenu(
             add(NumberedMenuEntry(R.string.actions_rotate, onSelect = onRotate))
         }
     }
-    NumberedMenuDialog(
+    NumberedMenuOverlay(
         title = stringResource(R.string.title_actions),
         entries = entries,
         onDismiss = onDismiss,
+        cancelLabel = stringResource(R.string.common_cancel),
         testTag = "viewer-actions-dialog",
     )
 }

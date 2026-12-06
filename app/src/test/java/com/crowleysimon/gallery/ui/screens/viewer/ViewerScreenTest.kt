@@ -29,6 +29,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -408,6 +409,18 @@ class ViewerScreenTest {
         composeRule.onNodeWithText("4 Details").assertIsDisplayed()
         composeRule.onNodeWithText("5 Slideshow").assertIsDisplayed()
         composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+    }
+
+    @Test
+    fun actionsMenuRendersInCompositionWithAnExplicitCancelHint() {
+        setScreen()
+
+        composeRule.onNodeWithTag("viewer-root").performKeyInput { pressKey(Key.Multiply) }
+
+        val viewerRoot = composeRule.onNodeWithTag("viewer-root").fetchSemanticsNode().root
+        val menuRoot = composeRule.onNodeWithTag("viewer-actions-dialog").fetchSemanticsNode().root
+        assertSame(viewerRoot, menuRoot)
+        composeRule.onNodeWithText("Cancel").assertIsDisplayed()
     }
 
     @Test
