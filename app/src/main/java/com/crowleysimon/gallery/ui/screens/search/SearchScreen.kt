@@ -3,12 +3,10 @@ package com.crowleysimon.gallery.ui.screens.search
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
@@ -100,7 +98,6 @@ internal fun searchBackAction(
  * to letters. Physical Back hides the IME first and closes second; the tappable
  * Back hint also erases the draft, standing in for the IME's backspace.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchScreen(
     state: SearchUiState,
@@ -206,9 +203,9 @@ fun SearchScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            // Results and the hint bar must stay above the T9 IME; the root
-            // already supplies the top/horizontal safe-drawing inset.
-            .imePadding()
+            // The root supplies the top/horizontal safe-drawing inset and the
+            // hint bar owns the bottom, including the T9 IME. Padding the whole
+            // screen for the IME would lift the bar off the root bottom.
             .testTag("search-screen"),
     ) {
         ScreenHeader(title = stringResource(R.string.title_search))
