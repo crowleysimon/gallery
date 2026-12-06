@@ -244,15 +244,26 @@ class ViewerScreenTest {
     }
 
     @Test
-    fun poundRotatesAndResetsZoom() {
+    fun poundDoesNotRotateAndLeavesZoomAlone() {
         setScreen(initial = state.copy(zoom = ZoomRules.zoomIn(ZoomRules.fit())))
 
         assertTrue(controller.handleKey(HardwareKey.Pound))
-        assertEquals(1, state.rotationQuarterTurns)
-        assertEquals(ZoomRules.fit(), state.zoom)
-
-        repeat(3) { assertTrue(controller.handleKey(HardwareKey.Pound)) }
         assertEquals(0, state.rotationQuarterTurns)
+        // Opening Search is not a photo action; the zoom must survive it.
+        assertEquals(2f, state.zoom.scale, 0f)
+    }
+
+    @Test
+    fun rotateLivesInTheActionsMenu() {
+        setScreen(initial = state.copy(zoom = ZoomRules.zoomIn(ZoomRules.fit())))
+
+        composeRule.onNodeWithTag("viewer-root").performKeyInput { pressKey(Key.Multiply) }
+        composeRule.onNodeWithText("6 Rotate").assertIsDisplayed()
+        composeRule.onNodeWithTag("viewer-actions-dialog").performKeyInput { pressKey(Key.Six) }
+        composeRule.runOnIdle {
+            assertEquals(1, state.rotationQuarterTurns)
+            assertEquals(ZoomRules.fit(), state.zoom)
+        }
     }
 
     @Test
@@ -271,7 +282,7 @@ class ViewerScreenTest {
         assertTrue(controller.handleKey(HardwareKey.Pound))
         assertFalse(state.slideshow)
         assertTrue(state.chromeVisible)
-        assertEquals(1, state.rotationQuarterTurns)
+        assertEquals(0, state.rotationQuarterTurns)
         assertEquals(1, anyKeyCalls)
 
         assertTrue(controller.handleKey(HardwareKey.Star))
@@ -285,6 +296,7 @@ class ViewerScreenTest {
         composeRule.onNodeWithTag("hint-←→").assertExists()
         composeRule.onNodeWithTag("hint-↑").assertExists()
         composeRule.onNodeWithTag("hint-#").assertExists()
+        composeRule.onNodeWithText("Search").assertIsDisplayed()
         composeRule.onNodeWithTag("hint-Call").assertExists()
         composeRule.onNodeWithTag("hint-Back").assertDoesNotExist()
         composeRule.onNodeWithTag("hint-*").assertExists()
@@ -296,6 +308,8 @@ class ViewerScreenTest {
         composeRule.onNodeWithTag("hint-OK").assertExists()
         composeRule.onNodeWithTag("hint-D-pad").assertExists()
         composeRule.onNodeWithTag("hint-*").assertExists()
+        composeRule.onNodeWithTag("hint-#").assertExists()
+        composeRule.onNodeWithText("Search").assertIsDisplayed()
         composeRule.onNodeWithTag("hint-↑").assertDoesNotExist()
         composeRule.onNodeWithTag("hint-Back").assertDoesNotExist()
 

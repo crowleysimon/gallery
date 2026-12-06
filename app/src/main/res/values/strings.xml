@@ -58,6 +58,7 @@
     <string name="actions_details">Details</string>
     <string name="actions_select">Select</string>
     <string name="actions_slideshow">Slideshow</string>
+    <string name="actions_rotate">Rotate</string>
     <string name="actions_sort_filter">Sort &amp; filter</string>
     <string name="title_sort_filter">Sort &amp; filter</string>
     <string name="title_settings">Settings</string>
@@ -128,7 +129,6 @@
     <!-- Viewer -->
     <string name="viewer_hint_item">Item</string>
     <string name="viewer_hint_zoom">Zoom</string>
-    <string name="viewer_hint_rotate">Rotate</string>
     <string name="viewer_hint_slideshow">Slideshow</string>
     <string name="viewer_hint_chrome">Chrome</string>
     <string name="viewer_hint_fit">Fit</string>

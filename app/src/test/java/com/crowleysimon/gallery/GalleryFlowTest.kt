@@ -89,6 +89,37 @@ class GalleryFlowTest : FlowTestBase() {
         awaitNoText("1 unicorn.jpg")
     }
 
+    @Test
+    fun hashInTheViewerOpensSearchInsteadOfRotating() {
+        awaitCount(8)
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        awaitText("alpaca.jpg")
+
+        // `#` is Search on every Gallery screen, including the viewer. Without
+        // that, it rotates the photo and no search screen (with its "Query"
+        // field) ever appears.
+        key(KeyEvent.KEYCODE_POUND)
+        awaitText("Query")
+    }
+
+    @Test
+    fun searchFromTheViewerReturnsToTheCurrentPhoto() {
+        awaitCount(8)
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        awaitText("alpaca.jpg")
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        awaitText("banana.jpg")
+
+        key(KeyEvent.KEYCODE_POUND)
+        awaitText("Query")
+        pressBack()
+
+        // Search sits above a viewer pinned to the item the user was actually
+        // looking at, not the one this route originally opened.
+        awaitText("banana.jpg")
+        awaitNoText("alpaca.jpg")
+    }
+
     // --------------------------------------------------------------- favorites
 
     @Test

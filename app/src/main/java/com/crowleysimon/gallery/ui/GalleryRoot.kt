@@ -133,6 +133,7 @@ fun GalleryRoot(
                     onShare = onShare,
                     onDelete = onDelete,
                     onDetails = { uri -> openViewerDetails(navigator, screen, uri) },
+                    onSearch = { uri -> openViewerSearch(navigator, screen, uri) },
                 )
 
                     is Screen.Details -> DetailsRoute(
@@ -314,4 +315,21 @@ internal fun openViewerDetails(navigator: Navigator, viewer: Screen.Viewer, uri:
         ),
     )
     navigator.push(Screen.Details(uri))
+}
+
+/**
+ * Search from the viewer keeps the current item underneath, exactly like
+ * Details: Back from Search lands on the photo being viewed, not the one the
+ * route originally opened, and playback resumes paused.
+ */
+internal fun openViewerSearch(navigator: Navigator, viewer: Screen.Viewer, uri: String) {
+    navigator.replaceTop(
+        Screen.Viewer(
+            uri = uri,
+            source = viewer.source,
+            autoplayVideo = false,
+            startSlideshow = false,
+        ),
+    )
+    navigator.push(Screen.Search)
 }

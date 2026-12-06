@@ -21,6 +21,7 @@ internal fun ViewerActionsMenu(
     onDelete: () -> Unit,
     onDetails: () -> Unit,
     onSlideshow: () -> Unit,
+    onRotate: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val entries = buildList {
@@ -39,6 +40,9 @@ internal fun ViewerActionsMenu(
         add(NumberedMenuEntry(R.string.actions_details, onSelect = onDetails))
         if (!isVideo && !isExternal) {
             add(NumberedMenuEntry(R.string.actions_slideshow, onSelect = onSlideshow))
+        }
+        if (!isVideo) {
+            add(NumberedMenuEntry(R.string.actions_rotate, onSelect = onRotate))
         }
     }
     NumberedMenuDialog(

@@ -676,17 +676,15 @@ class VideoModeScreenTest {
     }
 
     @Test
-    fun poundIsUnassignedOnVideoAndRotatesNothing() {
+    fun poundIsConsumedOnVideoAndRotatesNothing() {
         setScreen()
 
-        assertFalse(controller.handleKey(HardwareKey.Pound))
+        assertTrue(controller.handleKey(HardwareKey.Pound))
         assertEquals(0, state.rotationQuarterTurns)
 
-        // The preview key path has the same answer: not consumed, no rotation.
+        // The preview key path has the same answer: consumed, no rotation.
         composeRule.onNodeWithTag("viewer-root").performKeyInput { pressKey(Key.Pound) }
         assertEquals(0, state.rotationQuarterTurns)
-        assertTrue(controller.handleKey(HardwareKey.Star))
-        composeRule.onNodeWithText("1 Favorite").assertIsDisplayed()
     }
 
     @Test
@@ -719,7 +717,8 @@ class VideoModeScreenTest {
         composeRule.onNodeWithTag("hint-↑↓").assertExists()
         composeRule.onNodeWithTag("hint-*").assertExists()
         composeRule.onNodeWithTag("hint-Back").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-#").assertDoesNotExist()
+        composeRule.onNodeWithTag("hint-#").assertExists()
+        composeRule.onNodeWithText("Search").assertIsDisplayed()
         composeRule.onNodeWithTag("hint-Call").assertDoesNotExist()
 
         composeRule.runOnIdle {

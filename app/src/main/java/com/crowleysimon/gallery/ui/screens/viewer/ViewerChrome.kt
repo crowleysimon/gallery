@@ -112,6 +112,11 @@ internal fun ViewerHintBar(
                 label = stringResource(R.string.viewer_hint_item),
                 onClick = callbacks.next,
             ),
+            Hint(
+                key = "#",
+                label = stringResource(R.string.title_search),
+                onClick = callbacks.onSearch,
+            ),
             more,
         )
 
@@ -146,8 +151,8 @@ internal fun ViewerHintBar(
             ),
             Hint(
                 key = "#",
-                label = stringResource(R.string.viewer_hint_rotate),
-                onClick = callbacks.rotate,
+                label = stringResource(R.string.title_search),
+                onClick = callbacks.onSearch,
             ),
             Hint(
                 key = "Call",
@@ -175,8 +180,8 @@ internal fun ViewerHintBar(
             ),
             Hint(
                 key = "#",
-                label = stringResource(R.string.viewer_hint_rotate),
-                onClick = callbacks.rotate,
+                label = stringResource(R.string.title_search),
+                onClick = callbacks.onSearch,
             ),
             Hint(
                 key = "Call",

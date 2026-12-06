@@ -82,6 +82,7 @@ data class ViewerCallbacks(
     val onShare: (String) -> Unit,
     val onDelete: (String) -> Unit,
     val onDetails: (String) -> Unit,
+    val onSearch: () -> Unit = {},
 )
 
 @Composable
@@ -92,6 +93,7 @@ fun ViewerRoute(
     onShare: (List<String>) -> Unit,
     onDelete: (List<String>) -> Unit,
     onDetails: (String) -> Unit,
+    onSearch: (String) -> Unit = {},
     // Deliberately unkeyed: only one viewer is composed at a time and the
     // custom navigator has no NavBackStackEntry to clear a keyed VM. A key per
     // photo would pin one Activity-scoped VM (and its loaded prefix) per route
@@ -161,6 +163,7 @@ fun ViewerRoute(
             onShare = { uri -> onShare(listOf(uri)) },
             onDelete = { uri -> onDelete(listOf(uri)) },
             onDetails = onDetails,
+            onSearch = { onSearch(currentUri) },
         ),
         controller = controller,
         videoSurface = { surfaceModifier ->
@@ -242,11 +245,11 @@ fun ViewerScreen(
                         }
 
                         HardwareKey.Pound -> {
-                            if (latestState.item?.type == MediaType.VIDEO) {
+                            if (latestState.item == null) {
                                 false
                             } else {
                                 latestCallbacks.onAnyKey()
-                                latestCallbacks.rotate()
+                                latestCallbacks.onSearch()
                                 true
                             }
                         }
@@ -459,6 +462,7 @@ fun ViewerScreen(
             onDelete = { callbacks.onDelete(current.uri) },
             onDetails = { callbacks.onDetails(current.uri) },
             onSlideshow = callbacks.toggleSlideshow,
+            onRotate = callbacks.rotate,
             onDismiss = { actionsOpen = false },
         )
     }
@@ -540,8 +544,11 @@ private fun handleViewerKey(
                 true
             }
 
-            // Video has no rotate role; leave Pound unassigned and out of hints.
-            Key.Pound -> false
+            // `#` keeps its family-wide Search role on video too.
+            Key.Pound -> {
+                if (initial) callbacks.onSearch()
+                true
+            }
 
             Key.Multiply -> {
                 if (initial) {
@@ -627,7 +634,7 @@ private fun handleViewerKey(
         Key.Pound -> {
             if (initial) {
                 stopShowIfRunning()
-                callbacks.rotate()
+                callbacks.onSearch()
             }
             true
         }
