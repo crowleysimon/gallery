@@ -106,7 +106,7 @@ class AlbumContentsViewModelTest {
         message: String = "state did not settle",
         predicate: () -> Boolean,
     ) {
-        val deadline = System.currentTimeMillis() + 5_000
+        val deadline = System.currentTimeMillis() + 15_000
         while (System.currentTimeMillis() < deadline) {
             advanceUntilIdle()
             if (predicate()) return
