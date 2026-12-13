@@ -23,8 +23,10 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -120,6 +122,7 @@ fun AppGrid(
     }
 
     val resources = LocalResources.current
+    var hasFocus by remember { mutableStateOf(false) }
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns.coerceAtLeast(1)),
@@ -131,6 +134,7 @@ fun AppGrid(
             .fillMaxWidth()
             .testTag(testTag)
             .onFocusChanged { focusState ->
+                hasFocus = focusState.isFocused
                 if (focusState.isFocused) {
                     items.getOrNull(focusedIndex)?.let { item ->
                         if (item.uri != focusedUri) onFocus(item.uri)
@@ -218,7 +222,7 @@ fun AppGrid(
 
                 is TileEntry -> item(key = entry.key) {
                     GridTile(
-                        focused = entry.item.uri == effectiveFocusUri,
+                        focused = hasFocus && entry.item.uri == effectiveFocusUri,
                         selected = selectionMode && entry.item.uri in selectedUris,
                         onClick = {
                             onFocus(entry.item.uri)
