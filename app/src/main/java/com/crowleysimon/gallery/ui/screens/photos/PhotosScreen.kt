@@ -194,10 +194,10 @@ fun PhotosScreen(
         }
     }
 
-    // Replacing the focused loading container with the grid drops focus; hand
-    // it back only when the grid was the last focus owner.
+    // Replacing the focused loading container with the grid drops focus; also
+    // recover if TabStrip grabbed initial focus during loading on a Grid entry.
     LaunchedEffect(state.loading) {
-        if (wasLoading && !state.loading && focusTarget == PhotosFocus.Grid) {
+        if (wasLoading && !state.loading && (focusTarget == PhotosFocus.Grid || entryFocus != RootEntryFocus.Tabs)) {
             gridFocus.requestFocus()
         }
         wasLoading = state.loading
