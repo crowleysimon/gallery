@@ -1,13 +1,16 @@
 package com.crowleysimon.gallery.ui.screens.viewer
 
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -16,17 +19,41 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.crowleysimon.gallery.data.DeleteCoordinator
+import com.crowleysimon.gallery.data.FavoritesRepository
+import com.crowleysimon.gallery.data.MessageStore
+import com.crowleysimon.gallery.data.SettingsStore
+import com.crowleysimon.gallery.data.ViewerSource
 import com.crowleysimon.gallery.domain.Formatters
 import com.crowleysimon.gallery.domain.MediaItem
 import com.crowleysimon.gallery.domain.ZoomRules
+import com.crowleysimon.gallery.testing.FakeFavoriteDao
+import com.crowleysimon.gallery.testing.FakeMediaDeleter
+import com.crowleysimon.gallery.testing.FakeMediaRepository
+import com.crowleysimon.gallery.testing.FakeVideoPlayerFactory
+import com.crowleysimon.gallery.testing.MainDispatcherRule
 import com.crowleysimon.gallery.testing.galleryItem
 import com.crowleysimon.gallery.ui.nav.AppController
 import com.crowleysimon.gallery.ui.nav.HardwareKey
 import com.crowleysimon.gallery.ui.nav.Navigator
+import com.crowleysimon.gallery.ui.nav.Screen
 import com.crowleysimon.gallery.ui.theme.GalleryTheme
+import java.io.File
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -69,11 +96,13 @@ class ViewerScreenTest {
     private val deleted = mutableListOf<String>()
     private val details = mutableListOf<String>()
     private lateinit var controller: AppController
+    private var localView: View? = null
 
     private fun setScreen(initial: ViewerUiState = state) {
         state = initial
         controller = AppController(Navigator())
         composeRule.setContent {
+            localView = LocalView.current
             GalleryTheme {
                 if (showViewer) {
                     ViewerScreen(
@@ -504,5 +533,174 @@ class ViewerScreenTest {
         assertFalse(state.slideshow)
         assertEquals(1, anyKeyCalls)
         composeRule.onNodeWithText("1 Favorite").assertIsDisplayed()
+    }
+
+    @Test
+    fun theScreenStaysOnWhileSlideshowRunsAndClearsOnStopOrDisposal() {
+        setScreen()
+        composeRule.runOnIdle { assertFalse(localView!!.keepScreenOn) }
+
+        composeRule.runOnIdle {
+            state = state.copy(slideshow = true, chromeVisible = false)
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertTrue(localView!!.keepScreenOn) }
+
+        composeRule.runOnIdle {
+            state = state.copy(slideshow = false, chromeVisible = true)
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertFalse(localView!!.keepScreenOn) }
+
+        composeRule.runOnIdle {
+            state = state.copy(slideshow = true, chromeVisible = false)
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertTrue(localView!!.keepScreenOn) }
+
+        composeRule.runOnIdle { showViewer = false }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertFalse(localView!!.keepScreenOn) }
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ViewerRouteSlideshowLifecycleTest {
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    @get:Rule
+    val main = MainDispatcherRule()
+
+    private class TestOwner : LifecycleOwner {
+        override val lifecycle: LifecycleRegistry = LifecycleRegistry(this)
+    }
+
+    private val owner = TestOwner()
+    private val clock = Clock.fixed(Instant.parse("2026-10-20T12:00:00Z"), ZoneOffset.UTC)
+
+    private fun createViewModel(items: List<MediaItem>): ViewerViewModel {
+        val file = File(
+            System.getProperty("java.io.tmpdir"),
+            "viewer-slideshow-${UUID.randomUUID()}.preferences_pb",
+        )
+        val dataStore: DataStore<Preferences> = PreferenceDataStoreFactory.create(
+            scope = CoroutineScope(Dispatchers.IO + Job()),
+        ) { file }
+        return ViewerViewModel(
+            repository = FakeMediaRepository(items),
+            favorites = FavoritesRepository(FakeFavoriteDao(), clock),
+            settings = SettingsStore(dataStore),
+            ioDispatcher = main.testDispatcher,
+            videoPlayers = FakeVideoPlayerFactory(),
+            deleteCoordinator = DeleteCoordinator(FakeMediaDeleter()),
+            messageStore = MessageStore(),
+        )
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun stoppingStopsSlideshowAndHaltsTheTicker() {
+        owner.lifecycle.currentState = Lifecycle.State.RESUMED
+        val items = listOf(
+            galleryItem(0, name = "Beach.jpg"),
+            galleryItem(1, name = "Sunset.jpg"),
+            galleryItem(2, name = "Forest.jpg"),
+        )
+        val viewModel = createViewModel(items)
+        val controller = AppController(Navigator())
+        var localView: View? = null
+
+        composeRule.setContent {
+            localView = LocalView.current
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                GalleryTheme {
+                    ViewerRoute(
+                        screen = Screen.Viewer(
+                            uri = items[0].uri,
+                            source = ViewerSource.photos(),
+                            startSlideshow = true,
+                        ),
+                        controller = controller,
+                        onClose = {},
+                        onShare = {},
+                        onDelete = {},
+                        onDetails = {},
+                        viewModel = viewModel,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitUntil(5_000L) {
+            main.testDispatcher.scheduler.runCurrent()
+            viewModel.state.value.slideshow
+        }
+        composeRule.waitForIdle()
+        assertEquals(0, viewModel.state.value.index)
+        composeRule.runOnIdle { assertTrue(localView!!.keepScreenOn) }
+
+        composeRule.runOnIdle {
+            // Lifecycle has no STOPPED state: CREATED is the state after ON_STOP.
+            owner.lifecycle.currentState = Lifecycle.State.CREATED
+        }
+        composeRule.waitForIdle()
+
+        assertFalse(viewModel.state.value.slideshow)
+        assertTrue(viewModel.state.value.chromeVisible)
+
+        main.testDispatcher.scheduler.advanceTimeBy(60_000L)
+        main.testDispatcher.scheduler.runCurrent()
+        assertEquals(0, viewModel.state.value.index)
+
+        // Returning to the foreground resumes state collection and clears keepScreenOn.
+        composeRule.runOnIdle {
+            owner.lifecycle.currentState = Lifecycle.State.RESUMED
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertFalse(localView!!.keepScreenOn) }
+    }
+
+    @Test
+    fun stoppingWithoutSlideshowPreservesHiddenChrome() {
+        owner.lifecycle.currentState = Lifecycle.State.RESUMED
+        val items = listOf(galleryItem(0, name = "Beach.jpg"))
+        val viewModel = createViewModel(items)
+        val controller = AppController(Navigator())
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                GalleryTheme {
+                    ViewerRoute(
+                        screen = Screen.Viewer(
+                            uri = items[0].uri,
+                            source = ViewerSource.photos(),
+                        ),
+                        controller = controller,
+                        onClose = {},
+                        onShare = {},
+                        onDelete = {},
+                        onDetails = {},
+                        viewModel = viewModel,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitUntil(5_000L) {
+            main.testDispatcher.scheduler.runCurrent()
+            !viewModel.state.value.loading
+        }
+        viewModel.toggleChrome()
+        assertFalse(viewModel.state.value.chromeVisible)
+
+        composeRule.runOnIdle {
+            owner.lifecycle.currentState = Lifecycle.State.CREATED
+        }
+        composeRule.waitForIdle()
+
+        assertFalse(viewModel.state.value.slideshow)
+        assertFalse(viewModel.state.value.chromeVisible)
     }
 }

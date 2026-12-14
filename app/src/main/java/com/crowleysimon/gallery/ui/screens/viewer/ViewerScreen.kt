@@ -123,10 +123,11 @@ fun ViewerRoute(
             viewModel.dispose()
         }
     }
-    // Returning to the foreground keeps the media ready but paused; only route
-    // disposal releases it.
+    // Returning to the foreground keeps the media ready but paused and stops
+    // any running slideshow; only route disposal releases the player.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         viewModel.pauseVideo()
+        viewModel.stopSlideshow()
     }
 
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -218,8 +219,8 @@ fun ViewerScreen(
         actionsOpen = true
     }
 
-    // Keep the panel awake exactly while a video plays.
-    SideEffect { view.keepScreenOn = state.video.isPlaying }
+    // Keep the panel awake while a video plays or a slideshow runs.
+    SideEffect { view.keepScreenOn = state.video.isPlaying || state.slideshow }
     DisposableEffect(view) {
         onDispose { view.keepScreenOn = false }
     }

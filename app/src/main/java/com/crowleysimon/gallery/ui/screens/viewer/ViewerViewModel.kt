@@ -569,9 +569,11 @@ class ViewerViewModel @Inject constructor(
         }
     }
 
-    private fun stopSlideshow() {
+    fun stopSlideshow() {
         slideshowController.stop()
-        _state.update { it.copy(slideshow = false, chromeVisible = true) }
+        _state.update {
+            if (it.slideshow) it.copy(slideshow = false, chromeVisible = true) else it
+        }
     }
 
     private fun stopSlideshowAtEnd() {
