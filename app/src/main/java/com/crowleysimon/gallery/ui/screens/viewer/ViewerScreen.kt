@@ -423,6 +423,7 @@ fun ViewerScreen(
                                         !state.video.ended,
                                     showMore = true,
                                     onMore = ::openActions,
+                                    isExternal = state.isExternal,
                                 )
                             },
                             modifier = Modifier.align(Alignment.BottomCenter),
@@ -448,6 +449,7 @@ fun ViewerScreen(
                             },
                             showMore = !state.slideshow,
                             onMore = ::openActions,
+                            isExternal = state.isExternal,
                             modifier = Modifier.align(Alignment.BottomCenter),
                         )
                     }

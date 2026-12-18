@@ -83,12 +83,22 @@ internal fun ViewerHintBar(
     videoPlaying: Boolean = false,
     showMore: Boolean = false,
     onMore: () -> Unit = {},
+    isExternal: Boolean = false,
 ) {
     val more = if (showMore) {
         Hint(
             key = "*",
             label = stringResource(R.string.hint_more),
             onClick = onMore,
+        )
+    } else {
+        null
+    }
+    val slideshowHint = if (!isExternal) {
+        Hint(
+            key = "Call",
+            label = stringResource(R.string.viewer_hint_slideshow),
+            onClick = callbacks.toggleSlideshow,
         )
     } else {
         null
@@ -107,11 +117,15 @@ internal fun ViewerHintBar(
                 label = stringResource(R.string.viewer_hint_seek),
                 onClick = { callbacks.seekBy(10_000) },
             ),
-            Hint(
-                key = "↑↓",
-                label = stringResource(R.string.viewer_hint_item),
-                onClick = callbacks.next,
-            ),
+            if (!isExternal) {
+                Hint(
+                    key = "↑↓",
+                    label = stringResource(R.string.viewer_hint_item),
+                    onClick = callbacks.next,
+                )
+            } else {
+                null
+            },
             Hint(
                 key = "#",
                 label = stringResource(R.string.title_search),
@@ -154,20 +168,20 @@ internal fun ViewerHintBar(
                 label = stringResource(R.string.title_search),
                 onClick = callbacks.onSearch,
             ),
-            Hint(
-                key = "Call",
-                label = stringResource(R.string.viewer_hint_slideshow),
-                onClick = callbacks.toggleSlideshow,
-            ),
+            slideshowHint,
             more,
         )
 
         else -> listOf(
-            Hint(
-                key = "←→",
-                label = stringResource(R.string.viewer_hint_item),
-                onClick = callbacks.next,
-            ),
+            if (!isExternal) {
+                Hint(
+                    key = "←→",
+                    label = stringResource(R.string.viewer_hint_item),
+                    onClick = callbacks.next,
+                )
+            } else {
+                null
+            },
             Hint(
                 key = "OK",
                 label = stringResource(R.string.viewer_hint_chrome),
@@ -183,11 +197,7 @@ internal fun ViewerHintBar(
                 label = stringResource(R.string.title_search),
                 onClick = callbacks.onSearch,
             ),
-            Hint(
-                key = "Call",
-                label = stringResource(R.string.viewer_hint_slideshow),
-                onClick = callbacks.toggleSlideshow,
-            ),
+            slideshowHint,
             more,
         )
     }

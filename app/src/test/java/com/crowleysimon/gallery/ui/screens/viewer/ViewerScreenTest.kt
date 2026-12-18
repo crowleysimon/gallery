@@ -33,6 +33,7 @@ import com.crowleysimon.gallery.data.SettingsStore
 import com.crowleysimon.gallery.data.ViewerSource
 import com.crowleysimon.gallery.domain.Formatters
 import com.crowleysimon.gallery.domain.MediaItem
+import com.crowleysimon.gallery.domain.MediaType
 import com.crowleysimon.gallery.domain.ZoomRules
 import com.crowleysimon.gallery.testing.FakeFavoriteDao
 import com.crowleysimon.gallery.testing.FakeMediaDeleter
@@ -360,6 +361,65 @@ class ViewerScreenTest {
         composeRule.onNodeWithTag("hint-Call").performClick()
         assertFalse(state.slideshow)
         assertTrue(state.chromeVisible)
+    }
+
+    @Test
+    fun externalViewerHidesSlideshowAndItemHints() {
+        val video = items[0].copy(type = MediaType.VIDEO)
+        setScreen(initial = state.copy(isExternal = true))
+
+        // External fit image: Item and Slideshow hints are hidden; remaining hints stay.
+        composeRule.onNodeWithTag("hint-←→").assertDoesNotExist()
+        composeRule.onNodeWithTag("hint-Call").assertDoesNotExist()
+        composeRule.onNodeWithTag("hint-OK").assertExists()
+        composeRule.onNodeWithTag("hint-↑").assertExists()
+        composeRule.onNodeWithTag("hint-#").assertExists()
+        composeRule.onNodeWithTag("hint-*").assertExists()
+
+        // External zoomed image: Slideshow hint is hidden; remaining hints stay.
+        composeRule.runOnIdle {
+            state = state.copy(zoom = ZoomRules.zoomIn(ZoomRules.fit()))
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hint-Call").assertDoesNotExist()
+        composeRule.onNodeWithTag("hint-←→").assertDoesNotExist()
+        composeRule.onNodeWithTag("hint-OK").assertExists()
+        composeRule.onNodeWithTag("hint-D-pad").assertExists()
+        composeRule.onNodeWithTag("hint-#").assertExists()
+        composeRule.onNodeWithTag("hint-*").assertExists()
+
+        // External video: Item (↑↓) hint is hidden, Seek (←→) and remaining hints stay.
+        composeRule.runOnIdle {
+            state = state.copy(item = video, zoom = ZoomRules.fit())
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hint-↑↓").assertDoesNotExist()
+        composeRule.onNodeWithTag("hint-Call").assertDoesNotExist()
+        composeRule.onNodeWithTag("hint-OK/Call").assertExists()
+        composeRule.onNodeWithTag("hint-←→").assertExists()
+        composeRule.onNodeWithTag("hint-#").assertExists()
+        composeRule.onNodeWithTag("hint-*").assertExists()
+
+        // Non-external still shows Item and Slideshow hints across video, fit, and zoomed.
+        composeRule.runOnIdle {
+            state = state.copy(isExternal = false)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hint-↑↓").assertExists()
+        composeRule.onNodeWithTag("hint-←→").assertExists()
+
+        composeRule.runOnIdle {
+            state = state.copy(item = items[0], zoom = ZoomRules.fit())
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hint-←→").assertExists()
+        composeRule.onNodeWithTag("hint-Call").assertExists()
+
+        composeRule.runOnIdle {
+            state = state.copy(zoom = ZoomRules.zoomIn(ZoomRules.fit()))
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hint-Call").assertExists()
     }
 
     @Test
