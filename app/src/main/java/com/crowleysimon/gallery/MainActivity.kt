@@ -192,6 +192,15 @@ class MainActivity : ComponentActivity() {
                                                 Screen.Album(bucket.id, bucket.name),
                                             )
                                         },
+                                        onSlideshow = { bucket ->
+                                            navigator.push(
+                                                Screen.Viewer(
+                                                    uri = bucket.coverUri.orEmpty(),
+                                                    source = ViewerSource.album(bucket.id),
+                                                    startSlideshow = true,
+                                                ),
+                                            )
+                                        },
                                         onTabSelected = { tab ->
                                             navigator.replaceTop(Screen.Root(tab))
                                         },

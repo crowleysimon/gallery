@@ -635,6 +635,24 @@ class ViewerViewModelTest {
     }
 
     @Test
+    fun emptyStartUriFallsBackToTheFirstItemInAnAlbum() = runTest(main.testDispatcher) {
+        val repository = FakeMediaRepository(
+            (0 until 3).map { index ->
+                galleryItem(index = index, bucketId = "camera", bucketName = "Camera")
+            },
+        )
+        val first = repository.page(LibraryQuery(bucketId = "camera"), 0, 1).single()
+        val viewModel = newViewModel(repository)
+
+        viewModel.start(ViewerSource.album("camera"), "")
+        awaitUntil { !viewModel.state.value.loading }
+
+        assertEquals(first.uri, viewModel.state.value.item?.uri)
+        assertEquals(0, viewModel.state.value.index)
+        assertEquals(3, viewModel.state.value.count)
+    }
+
+    @Test
     fun favoriteStateFollowsTheRepositoryAndTogglesForTheCurrentItem() = runTest(main.testDispatcher) {
         val repository = newRepository(count = 3)
         val item0 = repository.page(LibraryQuery(), 0, 1).single()

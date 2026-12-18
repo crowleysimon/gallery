@@ -650,6 +650,10 @@ class ViewerViewModel @Inject constructor(
             val room = MAX_ITEMS - items.size
             val accepted = if (page.size <= room) page else page.take(room)
             items += accepted
+            if (startUri.isEmpty()) {
+                index = 0
+                break
+            }
             index = items.indexOfFirst { it.uri == startUri }
             if (index >= 0 || accepted.size < page.size) break
             offset = items.size

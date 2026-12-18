@@ -162,6 +162,20 @@ class AlbumsScreenTest {
     }
 
     @Test
+    fun starMenuOffersSlideshowAndSelectingItDismissesTheMenu() {
+        setScreen()
+
+        composeRule.onNodeWithTag("albums-list").performKeyInput { pressKey(Key.Multiply) }
+        composeRule.onNodeWithText("1 Open").assertIsDisplayed()
+        composeRule.onNodeWithText("2 Slideshow").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("numbered-menu").performKeyInput { pressKey(Key.Two) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("2 Slideshow").assertDoesNotExist()
+        composeRule.runOnIdle { assertTrue(opened.isEmpty()) }
+    }
+
+    @Test
     fun hardwareStarOpensTheMenuAndPoundStaysUnclaimed() {
         val controller = AppController(Navigator())
         setScreen(controller = controller)

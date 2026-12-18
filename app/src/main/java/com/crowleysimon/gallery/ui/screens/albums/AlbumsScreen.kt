@@ -69,6 +69,7 @@ data class AlbumsCallbacks(
     val onExit: () -> Unit,
     val onSearch: () -> Unit = {},
     val onEmptyActions: () -> Unit = {},
+    val onSlideshow: (Bucket) -> Unit = {},
 )
 
 private enum class AlbumsFocus { List, Banner, Tabs }
@@ -76,7 +77,7 @@ private enum class AlbumsFocus { List, Banner, Tabs }
 /**
  * The full-screen Albums root: header, focusable tabs, optional partial banner,
  * the bucket list and the hint bar last. OK/Call open the selected album; `*`
- * offers the Open entry until slideshow lands in Task 11.
+ * opens a menu offering Open and Slideshow for the selected album.
  */
 @Composable
 fun AlbumsScreen(
@@ -430,6 +431,9 @@ fun AlbumsScreen(
                 NumberedMenuEntry(R.string.hint_open) {
                     callbacks.onOpenAlbum(bucket)
                 },
+                NumberedMenuEntry(R.string.actions_slideshow) {
+                    callbacks.onSlideshow(bucket)
+                },
             ),
             onDismiss = { menuBucket = null },
         )
@@ -487,6 +491,7 @@ fun AlbumsRoute(
     onExit: () -> Unit,
     onSearch: () -> Unit = {},
     onEmptyActions: () -> Unit = {},
+    onSlideshow: (Bucket) -> Unit = {},
     controller: AppController? = null,
     viewModel: AlbumsViewModel = hiltViewModel(),
 ) {
@@ -500,6 +505,7 @@ fun AlbumsRoute(
             onExit = onExit,
             onSearch = onSearch,
             onEmptyActions = onEmptyActions,
+            onSlideshow = onSlideshow,
         ),
         controller = controller,
     )
