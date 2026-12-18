@@ -3,14 +3,14 @@ package com.crowleysimon.gallery.ui.screens.selection
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.crowleysimon.gallery.R
-import com.crowleysimon.gallery.ui.components.NumberedMenuDialog
 import com.crowleysimon.gallery.ui.components.NumberedMenuEntry
+import com.crowleysimon.gallery.ui.components.NumberedMenuOverlay
 
 enum class SelectionMenuMode { ACTIONS, MORE }
 
 /**
  * Call = Share/Delete; Star = Select all / Clear / Done. Both are small
- * numbered dialogs; Back dismisses either without leaving selection mode.
+ * numbered overlays; Back dismisses either without leaving selection mode.
  */
 @Composable
 fun SelectionActionsDialog(
@@ -39,10 +39,11 @@ fun SelectionActionsDialog(
         )
     }
 
-    NumberedMenuDialog(
+    NumberedMenuOverlay(
         title = title,
         entries = entries,
         onDismiss = onDismiss,
+        cancelLabel = stringResource(R.string.common_cancel),
         testTag = "selection-dialog",
     )
 }

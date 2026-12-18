@@ -8,11 +8,13 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import com.crowleysimon.gallery.domain.GalleryGroup
@@ -246,5 +248,22 @@ class SelectionScreenTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("selection-dialog").assertDoesNotExist()
+    }
+
+    @Test
+    fun selectionMenuUsesInScreenOverlayAndCancelDismissesIt() {
+        setScreen()
+
+        composeRule.onNodeWithTag("photo-grid").performKeyInput { pressKey(Key.Call) }
+        composeRule.onNodeWithTag("numbered-menu-cancel").assertIsDisplayed()
+        composeRule.onAllNodes(isDialog()).assertCountEquals(0)
+
+        composeRule.onNodeWithTag("numbered-menu-cancel").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("selection-dialog").assertDoesNotExist()
+        composeRule.onNodeWithTag("photo-grid").assertIsFocused()
+        assertEquals(0, doneCalls)
+        assertTrue(state.selectionMode)
     }
 }

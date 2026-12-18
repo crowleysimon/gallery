@@ -1,6 +1,7 @@
 package com.crowleysimon.gallery.ui.screens.photos
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -211,202 +212,204 @@ fun PhotosScreen(
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown || focusTarget != PhotosFocus.Grid) {
-                    return@onPreviewKeyEvent false
-                }
-                when (event.key) {
-                    Key.Pound -> {
-                        if (isInitialPress(event.nativeKeyEvent.repeatCount)) {
-                            callbacks.onSearch()
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .onPreviewKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown || focusTarget != PhotosFocus.Grid) {
+                        return@onPreviewKeyEvent false
+                    }
+                    when (event.key) {
+                        Key.Pound -> {
+                            if (isInitialPress(event.nativeKeyEvent.repeatCount)) {
+                                callbacks.onSearch()
+                            }
+                            true
+                        }
+
+                        Key.Multiply -> {
+                            if (!state.loading && state.groups.isEmpty() && focusedItem == null) {
+                                if (isInitialPress(event.nativeKeyEvent.repeatCount)) {
+                                    callbacks.onEmptyActions()
+                                }
+                                true
+                            } else {
+                                false
+                            }
+                        }
+
+                        else -> false
+                    }
+                },
+        ) {
+            ScreenHeader(
+                title = stringResource(R.string.title_photos),
+                subtitle = if (state.selectionMode) {
+                    pluralStringResource(
+                        R.plurals.photos_selected,
+                        state.selectedUris.size,
+                        state.selectedUris.size,
+                    )
+                } else {
+                    pluralStringResource(R.plurals.photos_count, state.total, state.total)
+                },
+            )
+            TabStrip(
+                tabs = tabs,
+                selected = RootTab.PHOTOS,
+                onSelect = callbacks.onTabSelected,
+                modifier = Modifier
+                    .focusRequester(stripFocus)
+                    .onFocusChanged { if (it.isFocused) focusTarget = PhotosFocus.Tabs },
+                onDown = { gridFocus.requestFocus() },
+            )
+            if (state.partialAccess) {
+                PartialAccessBanner(
+                    focused = focusTarget == PhotosFocus.Banner,
+                    focusRequester = bannerFocus,
+                    onFocused = { if (it) focusTarget = PhotosFocus.Banner },
+                    onSelectMore = callbacks.onSelectMore,
+                    onUp = { stripFocus.requestFocus() },
+                    onDown = { gridFocus.requestFocus() },
+                )
+            }
+            PhotosContent(
+                state = state,
+                callbacks = callbacks,
+                gridFocus = gridFocus,
+                onGridFocusChanged = { if (it) focusTarget = PhotosFocus.Grid },
+                onSelectionActions = { selectionMenu = SelectionMenuMode.ACTIONS },
+                onSelectionMore = { selectionMenu = SelectionMenuMode.MORE },
+                onUp = {
+                    if (state.selectionMode) {
+                        // Selection wraps within the grid; it cannot wander to the
+                        // app chrome and leave a selected grid behind.
+                        false
+                    } else {
+                        if (state.partialAccess) {
+                            bannerFocus.requestFocus()
+                        } else {
+                            stripFocus.requestFocus()
                         }
                         true
                     }
-
-                    Key.Multiply -> {
-                        if (!state.loading && state.groups.isEmpty() && focusedItem == null) {
-                            if (isInitialPress(event.nativeKeyEvent.repeatCount)) {
-                                callbacks.onEmptyActions()
-                            }
-                            true
-                        } else {
-                            false
-                        }
-                    }
-
-                    else -> false
-                }
-            },
-    ) {
-        ScreenHeader(
-            title = stringResource(R.string.title_photos),
-            subtitle = if (state.selectionMode) {
-                pluralStringResource(
-                    R.plurals.photos_selected,
-                    state.selectedUris.size,
-                    state.selectedUris.size,
-                )
-            } else {
-                pluralStringResource(R.plurals.photos_count, state.total, state.total)
-            },
-        )
-        TabStrip(
-            tabs = tabs,
-            selected = RootTab.PHOTOS,
-            onSelect = callbacks.onTabSelected,
-            modifier = Modifier
-                .focusRequester(stripFocus)
-                .onFocusChanged { if (it.isFocused) focusTarget = PhotosFocus.Tabs },
-            onDown = { gridFocus.requestFocus() },
-        )
-        if (state.partialAccess) {
-            PartialAccessBanner(
-                focused = focusTarget == PhotosFocus.Banner,
-                focusRequester = bannerFocus,
-                onFocused = { if (it) focusTarget = PhotosFocus.Banner },
-                onSelectMore = callbacks.onSelectMore,
-                onUp = { stripFocus.requestFocus() },
-                onDown = { gridFocus.requestFocus() },
+                },
+                modifier = Modifier.weight(1f),
             )
-        }
-        PhotosContent(
-            state = state,
-            callbacks = callbacks,
-            gridFocus = gridFocus,
-            onGridFocusChanged = { if (it) focusTarget = PhotosFocus.Grid },
-            onSelectionActions = { selectionMenu = SelectionMenuMode.ACTIONS },
-            onSelectionMore = { selectionMenu = SelectionMenuMode.MORE },
-            onUp = {
-                if (state.selectionMode) {
-                    // Selection wraps within the grid; it cannot wander to the
-                    // app chrome and leave a selected grid behind.
-                    false
-                } else {
-                    if (state.partialAccess) {
-                        bannerFocus.requestFocus()
-                    } else {
-                        stripFocus.requestFocus()
-                    }
-                    true
-                }
-            },
-            modifier = Modifier.weight(1f),
-        )
-        if (selectionMenu == null) {
-            HintBar(
-                hints = when (focusTarget) {
-                PhotosFocus.Tabs -> listOf(
-                    Hint(
-                        key = "▼",
-                        label = stringResource(R.string.hint_grid),
-                        onClick = { gridFocus.requestFocus() },
-                    ),
-                )
+            if (selectionMenu == null) {
+                HintBar(
+                    hints = when (focusTarget) {
+                        PhotosFocus.Tabs -> listOf(
+                            Hint(
+                                key = "▼",
+                                label = stringResource(R.string.hint_grid),
+                                onClick = { gridFocus.requestFocus() },
+                            ),
+                        )
 
-                PhotosFocus.Banner -> listOf(
-                    Hint(
-                        key = "▲",
-                        label = stringResource(R.string.hint_tabs),
-                        onClick = { stripFocus.requestFocus() },
-                    ),
-                )
-
-                PhotosFocus.Grid -> buildList {
-                    if (state.selectionMode) {
-                        add(
-                            Hint(
-                                key = "Call",
-                                label = stringResource(R.string.hint_actions),
-                                onClick = { selectionMenu = SelectionMenuMode.ACTIONS },
-                            ),
-                        )
-                        add(
-                            Hint(
-                                key = "*",
-                                label = stringResource(R.string.hint_more),
-                                onClick = { selectionMenu = SelectionMenuMode.MORE },
-                            ),
-                        )
-                        add(
-                            Hint(
-                                key = "#",
-                                label = stringResource(R.string.title_search),
-                                onClick = callbacks.onSearch,
-                            ),
-                        )
-                    } else {
-                        focusedItem?.let { item ->
-                            add(
-                                Hint(
-                                    key = "Call",
-                                    label = stringResource(
-                                        if (item.type == MediaType.VIDEO) {
-                                            R.string.hint_play
-                                        } else {
-                                            R.string.actions_slideshow
-                                        },
-                                    ),
-                                    onClick = { callbacks.onCall(item) },
-                                ),
-                            )
-                            add(
-                                Hint(
-                                    key = "*",
-                                    label = stringResource(R.string.hint_actions),
-                                    onClick = { callbacks.onActions(item) },
-                                ),
-                            )
-                        }
-                        if (focusedItem == null && !state.loading && state.groups.isEmpty()) {
-                            add(
-                                Hint(
-                                    key = "*",
-                                    label = stringResource(R.string.hint_actions),
-                                    onClick = callbacks.onEmptyActions,
-                                ),
-                            )
-                        }
-                        if (focusedItem != null || !state.loading) {
-                            add(
-                                Hint(
-                                    key = "#",
-                                    label = stringResource(R.string.title_search),
-                                    onClick = callbacks.onSearch,
-                                ),
-                            )
-                        }
-                        add(
+                        PhotosFocus.Banner -> listOf(
                             Hint(
                                 key = "▲",
                                 label = stringResource(R.string.hint_tabs),
                                 onClick = { stripFocus.requestFocus() },
                             ),
                         )
-                    }
-                }
-            },
+
+                        PhotosFocus.Grid -> buildList {
+                            if (state.selectionMode) {
+                                add(
+                                    Hint(
+                                        key = "Call",
+                                        label = stringResource(R.string.hint_actions),
+                                        onClick = { selectionMenu = SelectionMenuMode.ACTIONS },
+                                    ),
+                                )
+                                add(
+                                    Hint(
+                                        key = "*",
+                                        label = stringResource(R.string.hint_more),
+                                        onClick = { selectionMenu = SelectionMenuMode.MORE },
+                                    ),
+                                )
+                                add(
+                                    Hint(
+                                        key = "#",
+                                        label = stringResource(R.string.title_search),
+                                        onClick = callbacks.onSearch,
+                                    ),
+                                )
+                            } else {
+                                focusedItem?.let { item ->
+                                    add(
+                                        Hint(
+                                            key = "Call",
+                                            label = stringResource(
+                                                if (item.type == MediaType.VIDEO) {
+                                                    R.string.hint_play
+                                                } else {
+                                                    R.string.actions_slideshow
+                                                },
+                                            ),
+                                            onClick = { callbacks.onCall(item) },
+                                        ),
+                                    )
+                                    add(
+                                        Hint(
+                                            key = "*",
+                                            label = stringResource(R.string.hint_actions),
+                                            onClick = { callbacks.onActions(item) },
+                                        ),
+                                    )
+                                }
+                                if (focusedItem == null && !state.loading && state.groups.isEmpty()) {
+                                    add(
+                                        Hint(
+                                            key = "*",
+                                            label = stringResource(R.string.hint_actions),
+                                            onClick = callbacks.onEmptyActions,
+                                        ),
+                                    )
+                                }
+                                if (focusedItem != null || !state.loading) {
+                                    add(
+                                        Hint(
+                                            key = "#",
+                                            label = stringResource(R.string.title_search),
+                                            onClick = callbacks.onSearch,
+                                        ),
+                                    )
+                                }
+                                add(
+                                    Hint(
+                                        key = "▲",
+                                        label = stringResource(R.string.hint_tabs),
+                                        onClick = { stripFocus.requestFocus() },
+                                    ),
+                                )
+                            }
+                        }
+                    },
+                )
+            }
+        }
+
+        val menu = selectionMenu
+        if (menu != null) {
+            SelectionActionsDialog(
+                mode = menu,
+                onShare = {
+                    if (state.selectedUris.isNotEmpty()) callbacks.onShare(state.selectedUris)
+                },
+                onDelete = {
+                    if (state.selectedUris.isNotEmpty()) callbacks.onDelete(state.selectedUris)
+                },
+                onSelectAll = callbacks.onSelectAll,
+                onClearSelection = callbacks.onClearSelection,
+                onDone = callbacks.onDoneSelection,
+                onDismiss = { selectionMenu = null },
             )
         }
-    }
-
-    val menu = selectionMenu
-    if (menu != null) {
-        SelectionActionsDialog(
-            mode = menu,
-            onShare = {
-                if (state.selectedUris.isNotEmpty()) callbacks.onShare(state.selectedUris)
-            },
-            onDelete = {
-                if (state.selectedUris.isNotEmpty()) callbacks.onDelete(state.selectedUris)
-            },
-            onSelectAll = callbacks.onSelectAll,
-            onClearSelection = callbacks.onClearSelection,
-            onDone = callbacks.onDoneSelection,
-            onDismiss = { selectionMenu = null },
-        )
     }
 }
 
