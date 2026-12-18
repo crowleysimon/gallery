@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import com.crowleysimon.gallery.domain.DateGroupLabel
 import com.crowleysimon.gallery.domain.DateGroups
 import com.crowleysimon.gallery.domain.GalleryGroup
 import com.crowleysimon.gallery.domain.MediaItem
@@ -175,6 +176,64 @@ class PhotosScreenTest {
 
         composeRule.onNodeWithText("Today").assertIsDisplayed()
         composeRule.onNodeWithText("September").assertIsDisplayed()
+    }
+
+    @Test
+    fun dpadMovementFollowsVisualRowsAcrossDateGroups() {
+        val items = (0 until 6).map { galleryItem(it) }
+        setScreen(
+            PhotosUiState(
+                groups = listOf(
+                    GalleryGroup(title = DateGroupLabel.Today, items = items.subList(0, 2)),
+                    GalleryGroup(title = DateGroupLabel.Yesterday, items = items.subList(2, 6)),
+                ),
+                total = items.size,
+                loading = false,
+                columns = 3,
+                focusUri = items[0].uri,
+            ),
+        )
+        val grid = composeRule.onNodeWithTag("photo-grid")
+        grid.assertIsFocused()
+
+        grid.performKeyInput { pressKey(Key.DirectionRight) }
+        assertEquals(items[1].uri, state.focusUri)
+
+        grid.performKeyInput { pressKey(Key.DirectionRight) }
+        assertEquals(items[0].uri, state.focusUri)
+
+        grid.performKeyInput { pressKey(Key.DirectionLeft) }
+        assertEquals(items[1].uri, state.focusUri)
+
+        grid.performKeyInput { pressKey(Key.DirectionDown) }
+        assertEquals(items[3].uri, state.focusUri)
+
+        grid.performKeyInput { pressKey(Key.DirectionLeft) }
+        assertEquals(items[2].uri, state.focusUri)
+
+        grid.performKeyInput { pressKey(Key.DirectionUp) }
+        assertEquals(items[0].uri, state.focusUri)
+        grid.assertIsFocused()
+
+        grid.performKeyInput { pressKey(Key.DirectionDown) }
+        assertEquals(items[2].uri, state.focusUri)
+
+        grid.performKeyInput { pressKey(Key.DirectionLeft) }
+        assertEquals(items[4].uri, state.focusUri)
+
+        grid.performKeyInput { pressKey(Key.DirectionUp) }
+        assertEquals(items[1].uri, state.focusUri)
+
+        grid.performKeyInput { pressKey(Key.DirectionDown) }
+        grid.performKeyInput { pressKey(Key.DirectionRight) }
+        grid.performKeyInput { pressKey(Key.DirectionDown) }
+        assertEquals(items[5].uri, state.focusUri)
+
+        grid.performKeyInput { pressKey(Key.DirectionDown) }
+        assertEquals(items[0].uri, state.focusUri)
+
+        grid.performKeyInput { pressKey(Key.DirectionUp) }
+        composeRule.onNodeWithTag("tab-strip").assertIsFocused()
     }
 
     @Test

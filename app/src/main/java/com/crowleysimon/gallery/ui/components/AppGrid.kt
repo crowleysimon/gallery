@@ -85,6 +85,19 @@ fun AppGrid(
     gridState: LazyGridState = rememberLazyGridState(),
 ) {
     val items = remember(groups) { groups.flatMap { it.items } }
+    val groupSizes = remember(groups) {
+        buildList {
+            var current = 0
+            groups.forEach { group ->
+                if (group.title != null && current > 0) {
+                    add(current)
+                    current = 0
+                }
+                current += group.items.size
+            }
+            if (current > 0) add(current)
+        }
+    }
     val entries = remember(groups) {
         buildList {
             groups.forEach { group ->
@@ -148,13 +161,16 @@ fun AppGrid(
 
                 when (event.key) {
                     Key.DirectionUp -> {
-                        if (focusedIndex < columns && onUp != null) {
+                        if (
+                            GridMovement.isFirstRow(focusedIndex, groupSizes, columns) &&
+                            onUp != null
+                        ) {
                             onUp()
                         } else {
                             moveFocus(
                                 target = GridMovement.move(
                                     index = focusedIndex,
-                                    count = items.size,
+                                    groupSizes = groupSizes,
                                     columns = columns,
                                     keyCode = event.nativeKeyEvent.keyCode,
                                 ),
@@ -169,7 +185,7 @@ fun AppGrid(
                         moveFocus(
                             target = GridMovement.move(
                                 index = focusedIndex,
-                                count = items.size,
+                                groupSizes = groupSizes,
                                 columns = columns,
                                 keyCode = event.nativeKeyEvent.keyCode,
                             ),
