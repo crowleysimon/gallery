@@ -48,6 +48,7 @@ class AlbumsScreenTest {
     )
     private var state by mutableStateOf(AlbumsUiState(buckets = buckets, loading = false))
     private val opened = mutableListOf<String>()
+    private val slideshows = mutableListOf<String>()
     private val tabs = mutableListOf<RootTab>()
     private var selectMoreCalls = 0
     private var exitCalls = 0
@@ -67,6 +68,7 @@ class AlbumsScreenTest {
                         state = state,
                         callbacks = AlbumsCallbacks(
                             onOpenAlbum = { opened += it.id },
+                            onSlideshow = { slideshows += it.id },
                             onTabSelected = { tabs += it },
                             onSelectMore = { selectMoreCalls++ },
                             onExit = { exitCalls++ },
@@ -172,7 +174,10 @@ class AlbumsScreenTest {
         composeRule.onNodeWithTag("numbered-menu").performKeyInput { pressKey(Key.Two) }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("2 Slideshow").assertDoesNotExist()
-        composeRule.runOnIdle { assertTrue(opened.isEmpty()) }
+        composeRule.runOnIdle {
+            assertTrue(opened.isEmpty())
+            assertEquals(listOf("camera"), slideshows)
+        }
     }
 
     @Test

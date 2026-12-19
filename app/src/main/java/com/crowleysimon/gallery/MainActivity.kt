@@ -195,7 +195,7 @@ class MainActivity : ComponentActivity() {
                                         onSlideshow = { bucket ->
                                             navigator.push(
                                                 Screen.Viewer(
-                                                    uri = bucket.coverUri.orEmpty(),
+                                                    uri = "",
                                                     source = ViewerSource.album(bucket.id),
                                                     startSlideshow = true,
                                                 ),
