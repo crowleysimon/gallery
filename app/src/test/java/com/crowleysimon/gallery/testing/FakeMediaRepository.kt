@@ -10,6 +10,9 @@ import com.crowleysimon.gallery.domain.MediaItem
 import com.crowleysimon.gallery.domain.MediaOrder
 import com.crowleysimon.gallery.domain.MediaType
 import com.crowleysimon.gallery.domain.SortOrder
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 
@@ -23,6 +26,9 @@ class FakeMediaRepository(seed: List<MediaItem> = emptyList()) : MediaRepository
     var bucketsOverride: ((MediaFilter) -> List<Bucket>)? = null
     val keysetPageSizes = mutableListOf<Int>()
     val batchRequests = mutableListOf<List<String>>()
+    val allCountRequests = Channel<LibraryQuery>(Channel.UNLIMITED)
+    var blockAllCount = false
+    val allowAllCount = CountDownLatch(1)
 
     fun emitChange() { changeBus.tryEmit(Unit) }
     fun add(item: MediaItem) { items += item }
@@ -30,6 +36,10 @@ class FakeMediaRepository(seed: List<MediaItem> = emptyList()) : MediaRepository
     fun all(): List<MediaItem> = items.toList()
 
     override fun countResult(query: LibraryQuery): MediaResult<Int> {
+        if (blockAllCount && query.filter == MediaFilter.ALL) {
+            allCountRequests.trySend(query)
+            check(allowAllCount.await(5, TimeUnit.SECONDS)) { "All count was not released" }
+        }
         if (unavailable) return MediaResult.Unavailable(IllegalStateException("count failed"))
         return MediaResult.Found(matching(query).size)
     }
