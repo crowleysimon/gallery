@@ -17,6 +17,7 @@ import com.crowleysimon.gallery.domain.LibraryQuery
 import com.crowleysimon.gallery.domain.MediaFilter
 import com.crowleysimon.gallery.domain.MediaType
 import com.crowleysimon.gallery.domain.SortOrder
+import com.crowleysimon.gallery.testing.*
 import com.crowleysimon.gallery.testing.FIXED_LIBRARY_TIMELINE
 import com.crowleysimon.gallery.testing.FakeFavoriteDao
 import com.crowleysimon.gallery.testing.FakeMediaRepository
@@ -304,6 +305,26 @@ class PhotosViewModelTest {
 
         assertEquals(449, viewModel.state.value.loadedItems().size)
         assertEquals(focused.uri, viewModel.state.value.focusUri)
+    }
+
+    @Test
+    fun anAppendFailureKeepsTheCurrentWindowAndRetryLoadsItAgain() = runTest(main.testDispatcher) {
+        val repository = newRepository()
+        val viewModel = newViewModel(repository, newSettings())
+        awaitUntil { viewModel.state.value.loadedItems().size == 200 }
+        val previous = viewModel.state.value.loadedItems()
+
+        repository.unavailable = true
+        viewModel.loadMore()
+        awaitUntil { viewModel.state.value.unavailable }
+        assertEquals(previous, viewModel.state.value.loadedItems())
+        assertFalse(viewModel.state.value.loadingMore)
+
+        repository.unavailable = false
+        viewModel.refresh()
+        awaitUntil { !viewModel.state.value.unavailable }
+        viewModel.loadMore()
+        awaitUntil { viewModel.state.value.loadedItems().size == 400 }
     }
 
     @Test

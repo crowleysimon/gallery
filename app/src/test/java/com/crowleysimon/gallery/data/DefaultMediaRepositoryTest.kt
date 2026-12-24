@@ -6,6 +6,7 @@ import com.crowleysimon.gallery.domain.MediaFilter
 import com.crowleysimon.gallery.domain.MediaItem
 import com.crowleysimon.gallery.domain.MediaType
 import com.crowleysimon.gallery.domain.SortOrder
+import com.crowleysimon.gallery.testing.*
 import com.crowleysimon.gallery.testing.FakeMediaStoreSource
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -166,7 +167,7 @@ class DefaultMediaRepositoryTest {
         SortOrder.entries.forEach { sort ->
             val query = LibraryQuery(sort = sort)
             val full = repository.page(query, 0, 100)
-            assertEquals("$sort full list must contain every row", 21, full.size)
+            assertEquals("$sort full list must contain every row", seed.size, full.size)
             assertEquals(
                 "$sort full list must not contain duplicates",
                 full.size,

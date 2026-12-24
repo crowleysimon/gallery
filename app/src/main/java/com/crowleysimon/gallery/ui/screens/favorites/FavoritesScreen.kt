@@ -35,6 +35,7 @@ import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.family.ui.components.Hint
 import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.gallery.ui.components.LoadingGrid
+import com.crowleysimon.gallery.ui.components.MediaUnavailableBanner
 import com.crowleysimon.gallery.ui.components.LocalRootEntryFocus
 import com.crowleysimon.gallery.ui.components.PartialAccessBanner
 import com.crowleysimon.gallery.ui.components.RootEntryFocus
@@ -69,6 +70,7 @@ fun FavoritesScreen(
     state: FavoritesUiState,
     callbacks: FavoritesCallbacks,
     modifier: Modifier = Modifier,
+    onRetry: () -> Unit = {},
     controller: AppController? = null,
 ) {
     val tabs = listOf(
@@ -220,6 +222,7 @@ fun FavoritesScreen(
             )
         }
 
+        MediaUnavailableBanner(visible = state.unavailable, onRetry = onRetry)
         val contentModifier = Modifier
             .weight(1f)
             .fillMaxSize()
@@ -382,5 +385,6 @@ fun FavoritesRoute(
             onEmptyActions = onEmptyActions,
         ),
         controller = controller,
+        onRetry = viewModel::refresh,
     )
 }

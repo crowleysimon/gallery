@@ -7,6 +7,7 @@ import com.crowleysimon.gallery.data.DeleteCoordinator
 import com.crowleysimon.gallery.data.DeleteResult
 import com.crowleysimon.gallery.data.FavoritesRepository
 import com.crowleysimon.gallery.data.MediaRepository
+import com.crowleysimon.gallery.data.MediaResult
 import com.crowleysimon.gallery.data.MessageStore
 import com.crowleysimon.gallery.data.SettingsStore
 import com.crowleysimon.gallery.data.ViewerSource
@@ -42,6 +43,7 @@ data class ViewerUiState(
     val video: VideoPlayerState = VideoPlayerState(),
     val isFavorite: Boolean = false,
     val isExternal: Boolean = false,
+    val unavailable: Boolean = false,
 )
 
 /**
@@ -54,6 +56,12 @@ data class ViewerUiState(
  * settings reads are pushed to [ioDispatcher] and their results are applied
  * back on Main, because Media3's player is main-thread confined.
  */
+private fun <T, R> MediaResult<T>.failure(): MediaResult<R> = when (this) {
+    is MediaResult.Found -> error("A successful result is not a failure")
+    MediaResult.ConfirmedMissing -> MediaResult.ConfirmedMissing
+    is MediaResult.Unavailable -> MediaResult.Unavailable(cause)
+}
+
 @HiltViewModel
 class ViewerViewModel @Inject constructor(
     private val repository: MediaRepository,
@@ -76,6 +84,11 @@ class ViewerViewModel @Inject constructor(
 
     private var loaded: List<MediaItem> = emptyList()
     private var sequenceQuery: LibraryQuery? = null
+    private var nextCursor: MediaItem? = null
+    private var pagedFavorites = false
+    private var nextFavoriteOffset = 0
+    private var retrySource: ViewerSource? = null
+    private var retryUri = ""
     private var generation = 0
     private var loadJob: Job? = null
     private var pagingJob: Job? = null
@@ -97,6 +110,8 @@ class ViewerViewModel @Inject constructor(
         startSlideshow: Boolean = false,
     ) {
         val normalizedSource = ViewerSource.parse(source.raw)
+        retrySource = normalizedSource
+        retryUri = startUri
         active = true
         externalSource = normalizedSource.isExternal
         val requestGeneration = ++generation
@@ -107,6 +122,9 @@ class ViewerViewModel @Inject constructor(
         releaseVideo()
         loaded = emptyList()
         sequenceQuery = null
+        nextCursor = null
+        pagedFavorites = false
+        nextFavoriteOffset = 0
         _state.value = ViewerUiState(loading = true, isExternal = externalSource)
 
         loadJob = viewModelScope.launch {
@@ -114,15 +132,23 @@ class ViewerViewModel @Inject constructor(
                 loadSequence(normalizedSource, startUri)
             }
             if (requestGeneration != generation) return@launch
-
-            loaded = sequence.items
-            sequenceQuery = sequence.query
-            val item = sequence.items.getOrNull(sequence.index)
+            if (sequence !is MediaResult.Found) {
+                _state.update { it.copy(loading = false, unavailable = true) }
+                return@launch
+            }
+            val result = sequence.value
+            loaded = result.items
+            nextCursor = result.items.lastOrNull()
+            sequenceQuery = result.query
+            pagedFavorites = result.pagedFavorites
+            nextFavoriteOffset = result.nextFavoriteOffset
+            val item = result.items.getOrNull(result.index)
             _state.value = ViewerUiState(
                 item = item,
-                index = sequence.index.coerceAtLeast(0),
-                count = sequence.count,
+                index = result.index.coerceAtLeast(0),
+                count = result.count,
                 loading = false,
+                unavailable = false,
                 isExternal = externalSource,
             )
             prepareVideo(item, autoplay = autoplayVideo)
@@ -131,6 +157,10 @@ class ViewerViewModel @Inject constructor(
                 beginSlideshow()
             }
         }
+    }
+
+    fun retry() {
+        retrySource?.let { start(it, retryUri) }
     }
 
     fun next() {
@@ -382,7 +412,9 @@ class ViewerViewModel @Inject constructor(
                 if (!active || externalSource) return@collect
                 val uri = _state.value.item?.uri ?: return@collect
                 if (deleteCoordinator.isDeletePending(uri)) return@collect
-                val exists = withContext(ioDispatcher) { repository.item(uri) != null }
+                val exists = withContext(ioDispatcher) {
+                    repository.itemResult(uri) !is MediaResult.ConfirmedMissing
+                }
                 if (!exists && _state.value.item?.uri == uri) {
                     stopSlideshow()
                     releaseVideo()
@@ -433,11 +465,13 @@ class ViewerViewModel @Inject constructor(
         val requestGeneration = generation
         pagingJob = viewModelScope.launch {
             try {
-                val page = withContext(ioDispatcher) {
-                    repository.page(query, loaded.size, PAGE_SIZE)
-                }
+                val page = nextPage(query)
                 if (requestGeneration != generation) return@launch
-                val added = appendNewItems(page)
+                if (page !is MediaResult.Found) {
+                    _state.update { it.copy(unavailable = true) }
+                    return@launch
+                }
+                val added = appendNewItems(page.value)
                 if (added.isEmpty()) {
                     _state.update { it.copy(count = loaded.size) }
                     stopSlideshowAtEnd()
@@ -465,11 +499,13 @@ class ViewerViewModel @Inject constructor(
         val requestGeneration = generation
         pagingJob = viewModelScope.launch {
             try {
-                val page = withContext(ioDispatcher) {
-                    repository.page(query, loaded.size, PAGE_SIZE)
-                }
+                val page = nextPage(query)
                 if (requestGeneration != generation) return@launch
-                appendNewItems(page)
+                if (page !is MediaResult.Found) {
+                    _state.update { it.copy(unavailable = true) }
+                    return@launch
+                }
+                appendNewItems(page.value)
                 val index = target.coerceIn(0, newCount - 1)
                 if (index < loaded.size) {
                     showAt(index)
@@ -492,6 +528,7 @@ class ViewerViewModel @Inject constructor(
         val seen = loaded.mapTo(HashSet()) { it.uri }
         val added = page.filter { seen.add(it.uri) }
         loaded = loaded + added
+        nextCursor = loaded.lastOrNull() ?: nextCursor
         return added
     }
 
@@ -541,14 +578,17 @@ class ViewerViewModel @Inject constructor(
         pagingJob = viewModelScope.launch {
             try {
                 while (true) {
-                    val page = withContext(ioDispatcher) {
-                        repository.page(query, loaded.size, PAGE_SIZE)
-                    }
+                    val page = nextPage(query)
                     if (requestGeneration != generation) return@launch
+                    if (page !is MediaResult.Found) {
+                        _state.update { it.copy(unavailable = true) }
+                        stopSlideshow()
+                        return@launch
+                    }
                     if (_state.value.index != expectedIndex || !_state.value.slideshow) {
                         return@launch
                     }
-                    if (appendNewItems(page).isEmpty()) {
+                    if (appendNewItems(page.value).isEmpty()) {
                         _state.update { it.copy(count = loaded.size) }
                         stopSlideshow()
                         return@launch
@@ -581,96 +621,103 @@ class ViewerViewModel @Inject constructor(
         if (snapshot.slideshow && snapshot.index >= snapshot.count - 1) stopSlideshow()
     }
 
-    private suspend fun loadSequence(source: ViewerSource, startUri: String): LoadedSequence {
+    private suspend fun loadSequence(source: ViewerSource, startUri: String): MediaResult<LoadedSequence> {
         val external = source.externalMeta()
         if (external != null) {
-            val item = repository.item(startUri) ?: MediaItem(
-                id = 0L,
-                uri = startUri,
-                type = external.type,
+            val item = (repository.itemResult(startUri) as? MediaResult.Found)?.value ?: MediaItem(
+                id = 0L, uri = startUri, type = external.type,
                 name = external.displayName.ifBlank { fallbackDisplayName(startUri) },
-                sizeBytes = 0L,
-                width = 0,
-                height = 0,
-                durationMs = 0L,
-                takenAtEpochSec = 0L,
-                addedAtEpochSec = 0L,
-                bucketId = "",
-                bucketName = "",
+                sizeBytes = 0L, width = 0, height = 0, durationMs = 0L,
+                takenAtEpochSec = 0L, addedAtEpochSec = 0L, bucketId = "", bucketName = "",
                 mimeType = external.mimeType,
             )
-            return LoadedSequence(
-                items = listOf(item),
-                index = 0,
-                count = 1,
-                query = null,
-            )
+            return MediaResult.Found(LoadedSequence(listOf(item), 0, 1, null))
         }
 
         val query = source.query()
         if (query != null) {
-            val sort = settings.sort.first()
-            val filter = settings.filter.first()
-            return loadPaged(query.copy(sort = sort, filter = filter), startUri)
+            return loadPaged(query.copy(sort = settings.sort.first(), filter = settings.filter.first()), startUri)
         }
-
         val searchText = source.searchText()
         if (searchText != null) {
-            val results = repository.search(searchText, settings.filter.first(), PAGE_SIZE)
-            return LoadedSequence(
-                items = results,
-                index = results.indexOfFirst { it.uri == startUri },
-                count = results.size,
-                query = null,
+            val results = repository.searchResult(searchText, settings.filter.first(), PAGE_SIZE)
+            if (results !is MediaResult.Found) return results.failure()
+            return MediaResult.Found(
+                LoadedSequence(results.value, results.value.indexOfFirst { it.uri == startUri }, results.value.size, null),
             )
         }
-
-        val items = repository.items(favorites.favorites.first().map { it.uri })
-        return LoadedSequence(
-            items = items,
-            index = items.indexOfFirst { it.uri == startUri },
-            count = items.size,
-            query = null,
-        )
+        return loadFavorites(startUri)
     }
 
-    /**
-     * Pages from offset 0 until [startUri] appears, capped at [MAX_ITEMS]. The
-     * loaded prefix may be longer than the page holding the start URI; that is
-     * what lets right/left keep moving without a fresh query at every step.
-     */
-    private fun loadPaged(query: LibraryQuery, startUri: String): LoadedSequence {
-        val total = repository.count(query)
-        val items = ArrayList<MediaItem>(minOf(total, MAX_ITEMS))
-        var index = -1
+    private suspend fun loadFavorites(startUri: String): MediaResult<LoadedSequence> {
+        val entries = favorites.favorites.first()
+        val items = ArrayList<MediaItem>()
         var offset = 0
-        while (offset < total && items.size < MAX_ITEMS) {
-            val page = repository.page(query, offset, PAGE_SIZE)
-            if (page.isEmpty()) break
-            val room = MAX_ITEMS - items.size
-            val accepted = if (page.size <= room) page else page.take(room)
-            items += accepted
-            if (startUri.isEmpty()) {
-                index = 0
-                break
+        while (offset < entries.size) {
+            val result = repository.itemsResult(entries.drop(offset).take(PAGE_SIZE).map { it.uri })
+            if (result !is MediaResult.Found) return result.failure()
+            items += result.value.items
+            offset += PAGE_SIZE
+            val index = items.indexOfFirst { it.uri == startUri }
+            if (index >= 0 || startUri.isEmpty()) {
+                return MediaResult.Found(
+                    LoadedSequence(items, if (startUri.isEmpty()) 0 else index, entries.size, null, true, offset),
+                )
             }
-            index = items.indexOfFirst { it.uri == startUri }
-            if (index >= 0 || accepted.size < page.size) break
-            offset = items.size
         }
-        return LoadedSequence(items = items, index = index, count = total, query = query)
+        return MediaResult.Found(LoadedSequence(items, -1, items.size, null, true, offset))
     }
+
+    /** Linear keyset traversal with no artificial reachability limit. */
+    private suspend fun loadPaged(query: LibraryQuery, startUri: String): MediaResult<LoadedSequence> = withContext(ioDispatcher) {
+        val total = repository.countResult(query)
+        if (total !is MediaResult.Found) return@withContext total.failure()
+        val items = ArrayList<MediaItem>()
+        var cursor: MediaItem? = null
+        do {
+            val result = repository.pageAfter(query, cursor, PAGE_SIZE)
+            if (result !is MediaResult.Found) return@withContext result.failure()
+            if (result.value.isEmpty()) break
+            cursor = result.value.last()
+            items += result.value
+            if (startUri.isEmpty()) return@withContext MediaResult.Found(LoadedSequence(items, 0, total.value, query))
+            val index = items.indexOfFirst { it.uri == startUri }
+            if (index >= 0) return@withContext MediaResult.Found(LoadedSequence(items, index, total.value, query))
+        } while (true)
+        return@withContext MediaResult.Found(LoadedSequence(items, -1, items.size, query))
+    }
+
+    private suspend fun nextPage(query: LibraryQuery?): MediaResult<List<MediaItem>> =
+        withContext(ioDispatcher) {
+            if (pagedFavorites) {
+                val entries = favorites.favorites.first()
+                val uris = entries.drop(nextFavoriteOffset).take(PAGE_SIZE).map { it.uri }
+                when (val result = repository.itemsResult(uris)) {
+                    is MediaResult.Found -> {
+                        nextFavoriteOffset += uris.size
+                        MediaResult.Found(result.value.items)
+                    }
+                    MediaResult.ConfirmedMissing -> MediaResult.ConfirmedMissing
+                    is MediaResult.Unavailable -> MediaResult.Unavailable(result.cause)
+                }
+            } else if (query != null) {
+                repository.pageAfter(query, nextCursor, PAGE_SIZE)
+            } else {
+                MediaResult.Found(emptyList())
+            }
+        }
 
     private data class LoadedSequence(
         val items: List<MediaItem>,
         val index: Int,
         val count: Int,
         val query: LibraryQuery?,
+        val pagedFavorites: Boolean = false,
+        val nextFavoriteOffset: Int = 0,
     )
 
     private companion object {
         const val PAGE_SIZE = 200
-        const val MAX_ITEMS = 10_000
 
         fun fallbackDisplayName(uri: String): String {
             val withoutQuery = uri.substringBefore('?').substringBefore('#')

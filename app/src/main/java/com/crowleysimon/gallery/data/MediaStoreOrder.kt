@@ -1,20 +1,11 @@
 package com.crowleysimon.gallery.data
 
 import android.provider.MediaStore
+import com.crowleysimon.gallery.domain.MediaItem
+import com.crowleysimon.gallery.domain.MediaType
 import com.crowleysimon.gallery.domain.SortOrder
 
-/**
- * MediaStore sort expressions that mirror the repository's Kotlin ordering.
- *
- * The timeline is whole seconds: a capture date is stored in milliseconds and
- * is only trusted when it looks like one (`>= 1000`), otherwise the row uses
- * its added-at seconds. That is exactly [com.crowleysimon.gallery.domain.MediaItem.timelineAtEpochSec].
- * Ties break on the numeric id; the type tiebreak happens after the
- * per-collection windows are merged, so it does not belong in this SQL.
- *
- * Every column reference comes from [MediaStore.MediaColumns] so a renamed or
- * misspelled literal cannot silently reach the query.
- */
+/** SQL expressions matching [com.crowleysimon.gallery.domain.totalOrder]. */
 object MediaStoreOrder {
     private const val TIMELINE_SECONDS =
         "CASE WHEN ${MediaStore.MediaColumns.DATE_TAKEN} >= 1000 THEN " +
@@ -23,10 +14,6 @@ object MediaStoreOrder {
     private const val ID = MediaStore.MediaColumns._ID
     private const val NAME = MediaStore.MediaColumns.DISPLAY_NAME
 
-    /**
-     * The same timeline in milliseconds, for aggregates that keep millisecond
-     * precision and divide once after reading (bucket `latest`).
-     */
     internal const val TIMELINE_MILLIS =
         "CASE WHEN ${MediaStore.MediaColumns.DATE_TAKEN} >= 1000 THEN " +
             "${MediaStore.MediaColumns.DATE_TAKEN} ELSE " +
@@ -36,5 +23,35 @@ object MediaStoreOrder {
         SortOrder.NEWEST -> "$TIMELINE_SECONDS DESC, $ID ASC"
         SortOrder.OLDEST -> "$TIMELINE_SECONDS ASC, $ID ASC"
         SortOrder.NAME -> "LOWER($NAME) ASC, $TIMELINE_SECONDS DESC, $ID ASC"
+    }
+
+    /**
+     * Every source has a complete cursor, including type. Collections have
+     * independent IDs: a cursor on a video must not exclude an image whose
+     * other keys tie but whose ID sorts differently.
+     */
+    fun after(sort: SortOrder, item: MediaItem, source: MediaType): Pair<String, Array<String>> {
+        val id = item.id.toString()
+        val timeline = item.timelineAtEpochSec.toString()
+        val name = item.name.lowercase()
+        val idAfter = when {
+            // Independent collection IDs cannot be compared with one another.
+            item.type.ordinal < source.ordinal -> "AND (1)"
+            item.type.ordinal > source.ordinal -> "AND (0)"
+            else -> "AND ($ID > ?)"
+        }
+        val idArgs = if (item.type == source) arrayOf(id) else emptyArray()
+        return when (sort) {
+            SortOrder.NEWEST ->
+                "($TIMELINE_SECONDS < ? OR ($TIMELINE_SECONDS = ? $idAfter))" to
+                    (arrayOf(timeline, timeline) + idArgs)
+            SortOrder.OLDEST ->
+                "($TIMELINE_SECONDS > ? OR ($TIMELINE_SECONDS = ? $idAfter))" to
+                    (arrayOf(timeline, timeline) + idArgs)
+            SortOrder.NAME ->
+                "(LOWER($NAME) > ? OR (LOWER($NAME) = ? AND $TIMELINE_SECONDS < ?) " +
+                    "OR (LOWER($NAME) = ? AND $TIMELINE_SECONDS = ? $idAfter))" to
+                    (arrayOf(name, name, timeline, name, timeline) + idArgs)
+        }
     }
 }

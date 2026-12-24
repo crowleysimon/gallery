@@ -37,6 +37,7 @@
     </plurals>
     <string name="photos_empty">No media matches this view</string>
 
+
     <!-- Albums and favorites -->
     <plurals name="albums_count">
         <item quantity="one">%d album</item>
@@ -144,4 +145,6 @@
     <string name="video_pause">Pause</string>
     <string name="video_position">%1$s / %2$s</string>
     <string name="video_error">This video can\'t be played.</string>
+<string name="media_unavailable">Media temporarily unavailable.</string>
+<string name="hint_retry">Retry</string>
 </resources>

@@ -1,6 +1,8 @@
 package com.crowleysimon.gallery.testing
 
+import com.crowleysimon.gallery.data.MediaItems
 import com.crowleysimon.gallery.data.MediaRepository
+import com.crowleysimon.gallery.data.MediaResult
 import com.crowleysimon.gallery.domain.Bucket
 import com.crowleysimon.gallery.domain.LibraryQuery
 import com.crowleysimon.gallery.domain.MediaFilter
@@ -11,72 +13,70 @@ import com.crowleysimon.gallery.domain.SortOrder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 
-/**
- * In-memory [MediaRepository] for view-model and screen tests.
- *
- * Ordering uses the production [MediaOrder] comparator rather than a second
- * implementation, because these tests exercise windowing and grouping on top of
- * a repository that is already covered independently.
- */
+/** In-memory repository with the production ordering and explicit outcomes. */
 class FakeMediaRepository(seed: List<MediaItem> = emptyList()) : MediaRepository {
     private val items = seed.toMutableList()
     private val changeBus = MutableSharedFlow<Unit>(extraBufferCapacity = 64)
-
     override val changes: Flow<Unit> = changeBus
+    var unavailable: Boolean = false
+    var unavailableUris: Set<String> = emptySet()
+    var bucketsOverride: ((MediaFilter) -> List<Bucket>)? = null
+    val keysetPageSizes = mutableListOf<Int>()
+    val batchRequests = mutableListOf<List<String>>()
 
-    fun emitChange() {
-        changeBus.tryEmit(Unit)
-    }
-
-    fun add(item: MediaItem) {
-        items += item
-    }
-
-    fun remove(uri: String) {
-        items.removeAll { it.uri == uri }
-    }
-
+    fun emitChange() { changeBus.tryEmit(Unit) }
+    fun add(item: MediaItem) { items += item }
+    fun remove(uri: String) { items.removeAll { it.uri == uri } }
     fun all(): List<MediaItem> = items.toList()
 
-    /** Lets bucket tests return an unsorted or synthetic list. */
-    var bucketsOverride: ((MediaFilter) -> List<Bucket>)? = null
-
-    override fun count(query: LibraryQuery): Int = matching(query).size
-
-    override fun page(query: LibraryQuery, offset: Int, limit: Int): List<MediaItem> {
-        if (limit <= 0) return emptyList()
-        return matching(query)
-            .sortedWith(MediaOrder.comparator(query.sort))
-            .drop(offset.coerceAtLeast(0))
-            .take(limit)
+    override fun countResult(query: LibraryQuery): MediaResult<Int> {
+        if (unavailable) return MediaResult.Unavailable(IllegalStateException("count failed"))
+        return MediaResult.Found(matching(query).size)
     }
 
-    override fun item(uri: String): MediaItem? = items.firstOrNull { it.uri == uri }
-
-    override fun items(uris: List<String>): List<MediaItem> = uris.mapNotNull(::item)
-
-    override fun search(text: String, filter: MediaFilter, limit: Int): List<MediaItem> {
-        if (limit <= 0 || text.isBlank()) return emptyList()
-        return items
-            .filter { it.matches(filter) && it.name.contains(text, ignoreCase = true) }
-            .sortedWith(MediaOrder.comparator(SortOrder.NEWEST))
-            .take(limit)
+    override fun pageAfter(query: LibraryQuery, after: MediaItem?, limit: Int): MediaResult<List<MediaItem>> {
+        if (unavailable) return MediaResult.Unavailable(IllegalStateException("page failed"))
+        val comparator = MediaOrder.comparator(query.sort)
+        val all = matching(query).sortedWith(comparator)
+        val remaining = if (after == null) all else all.filter { comparator.compare(after, it) < 0 }
+        keysetPageSizes += limit
+        return MediaResult.Found(remaining.take(limit.coerceAtLeast(0)))
     }
 
-    override fun buckets(filter: MediaFilter): List<Bucket> =
-        bucketsOverride?.invoke(filter) ?: items.filter { it.matches(filter) }
-            .groupBy { it.bucketId to it.bucketName }
-            .map { (key, group) ->
-                val cover = group.maxByOrNull { it.timelineAtEpochSec }
-                Bucket(
-                    id = key.first,
-                    name = key.second,
-                    count = group.size,
-                    coverUri = cover?.uri,
-                    latestAtEpochSec = cover?.timelineAtEpochSec ?: 0,
-                )
-            }
-            .sortedByDescending { it.latestAtEpochSec }
+    override fun itemResult(uri: String): MediaResult<MediaItem> =
+        if (unavailable || uri in unavailableUris) MediaResult.Unavailable(IllegalStateException(uri))
+        else items.firstOrNull { it.uri == uri }?.let { MediaResult.Found(it) } ?: MediaResult.ConfirmedMissing
+
+    override fun itemsResult(uris: Collection<String>): MediaResult<MediaItems> {
+        if (unavailable || uris.any { it in unavailableUris }) {
+            return MediaResult.Unavailable(IllegalStateException("batch failed"))
+        }
+        batchRequests += uris.toList()
+        val found = uris.mapNotNull { uri -> items.firstOrNull { it.uri == uri } }
+        val foundUris = found.mapTo(mutableSetOf()) { it.uri }
+        return MediaResult.Found(MediaItems(found, uris.filterNot { it in foundUris }.toSet()))
+    }
+
+    override fun searchResult(text: String, filter: MediaFilter, limit: Int): MediaResult<List<MediaItem>> {
+        if (unavailable) return MediaResult.Unavailable(IllegalStateException("search failed"))
+        if (limit <= 0 || text.isBlank()) return MediaResult.Found(emptyList())
+        return MediaResult.Found(
+            items.filter { it.matches(filter) && it.name.contains(text, ignoreCase = true) }
+                .sortedWith(MediaOrder.comparator(SortOrder.NEWEST)).take(limit),
+        )
+    }
+
+    override fun bucketsResult(filter: MediaFilter): MediaResult<List<Bucket>> {
+        if (unavailable) return MediaResult.Unavailable(IllegalStateException("buckets failed"))
+        bucketsOverride?.let { return MediaResult.Found(it(filter)) }
+        return MediaResult.Found(
+            items.filter { it.matches(filter) }
+                .groupBy { it.bucketId to it.bucketName }.map { (key, group) ->
+                    val cover = group.maxByOrNull { it.timelineAtEpochSec }
+                    Bucket(key.first, key.second, group.size, cover?.uri, cover?.timelineAtEpochSec ?: 0)
+                }.sortedByDescending { it.latestAtEpochSec },
+        )
+    }
 
     private fun matching(query: LibraryQuery): List<MediaItem> =
         items.filter { it.matches(query.filter) && (query.bucketId == null || it.bucketId == query.bucketId) }
@@ -91,10 +91,6 @@ class FakeMediaRepository(seed: List<MediaItem> = emptyList()) : MediaRepository
 /** 2026-10-20 10:00:00 UTC, the newest item in the default test library. */
 const val FIXED_LIBRARY_TIMELINE: Long = 1_792_490_400L
 
-/**
- * A deterministic library item. Index 0 is the newest; each subsequent item is
- * an hour older, so 450 items span several date groups.
- */
 fun galleryItem(
     index: Int,
     name: String = "IMG_%04d.jpg".format(index),
@@ -107,18 +103,10 @@ fun galleryItem(
     val collection = if (type == MediaType.IMAGE) "images" else "video"
     val id = index + 1L
     return MediaItem(
-        id = id,
-        uri = "content://media/external/$collection/media/$id",
-        type = type,
-        name = name,
-        sizeBytes = 1_024L * (index + 1),
-        width = 1080,
-        height = 1440,
-        durationMs = durationMs,
-        takenAtEpochSec = timelineAtEpochSec,
-        addedAtEpochSec = timelineAtEpochSec,
-        bucketId = bucketId,
-        bucketName = bucketName,
-        mimeType = if (type == MediaType.IMAGE) "image/jpeg" else "video/mp4",
+        id = id, uri = "content://media/external/$collection/media/$id", type = type, name = name,
+        sizeBytes = 1_024L * (index + 1), width = 1080, height = 1440, durationMs = durationMs,
+        takenAtEpochSec = timelineAtEpochSec, addedAtEpochSec = timelineAtEpochSec,
+        bucketId = bucketId, bucketName = bucketName,
+        mimeType = if (type == MediaType.VIDEO) "video/mp4" else "image/jpeg",
     )
 }

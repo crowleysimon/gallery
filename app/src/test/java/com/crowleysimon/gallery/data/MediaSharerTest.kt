@@ -26,7 +26,7 @@ class MediaSharerTest {
 
     @Test
     fun oneUriIsASendWithStreamClipDataAndReadGrant() {
-        val intent = MediaSharer.intentFor(listOf(single), mimeType = "image/jpeg")
+        val intent = MediaSharer.intentFor(context, listOf(single), mimeType = "image/jpeg")
 
         assertEquals(Intent.ACTION_SEND, intent.action)
         assertEquals("image/jpeg", intent.type)
@@ -48,7 +48,7 @@ class MediaSharerTest {
     fun manyUrisAreASendMultipleWithEveryStreamAndClipItem() {
         val uris = listOf(single, second)
 
-        val intent = MediaSharer.intentFor(uris, mimeType = "image/*")
+        val intent = MediaSharer.intentFor(context, uris, mimeType = "image/*")
 
         assertEquals(Intent.ACTION_SEND_MULTIPLE, intent.action)
         assertEquals("image/*", intent.type)

@@ -7,6 +7,7 @@ import com.crowleysimon.gallery.R
 import com.crowleysimon.gallery.data.ExifReader
 import com.crowleysimon.gallery.data.ExifSummary
 import com.crowleysimon.gallery.data.MediaRepository
+import com.crowleysimon.gallery.data.MediaResult
 import com.crowleysimon.gallery.di.IoDispatcher
 import com.crowleysimon.gallery.domain.Formatters
 import com.crowleysimon.gallery.domain.MediaItem
@@ -31,6 +32,7 @@ data class DetailsUiState(
     val loading: Boolean = true,
     val title: String = "",
     val rows: List<DetailRow> = emptyList(),
+    val unavailable: Boolean = false,
 )
 
 /**
@@ -50,15 +52,30 @@ class DetailsViewModel @Inject constructor(
 
     private var loadJob: Job? = null
     private var generation = 0
+    private var currentUri: String? = null
 
     fun start(uri: String) {
+        currentUri = uri
         val requestGeneration = ++generation
         loadJob?.cancel()
         _state.value = DetailsUiState(loading = true)
 
         loadJob = viewModelScope.launch {
-            val item = withContext(ioDispatcher) { repository.item(uri) }
-            val exif = if (item?.type == MediaType.IMAGE) exifReader.read(uri) else null
+            val result = withContext(ioDispatcher) { repository.itemResult(uri) }
+            val item = (result as? MediaResult.Found)?.value
+            if (requestGeneration != generation) return@launch
+            when (result) {
+                is MediaResult.Unavailable -> {
+                    _state.value = DetailsUiState(loading = false, unavailable = true)
+                    return@launch
+                }
+                else -> Unit
+            }
+            val exif = if (item?.type == MediaType.IMAGE) {
+                withContext(ioDispatcher) { exifReader.read(uri) }
+            } else {
+                null
+            }
             if (requestGeneration != generation) return@launch
 
             if (item == null) {
@@ -75,6 +92,10 @@ class DetailsViewModel @Inject constructor(
                 rows = rows(item, exif),
             )
         }
+    }
+
+    fun retry() {
+        currentUri?.let(::start)
     }
 
     private fun rows(item: MediaItem, exif: ExifSummary?): List<DetailRow> = buildList {

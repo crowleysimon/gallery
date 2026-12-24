@@ -158,17 +158,17 @@ class GalleryFlowTest : FlowTestBase() {
     }
 
     @Test
-    fun fullAccessKeepsFavoritesWhenTheWholeLookupIsUnresolvable() {
+    fun fullAccessPrunesAConfirmedMissingOnlyFavoriteBatch() {
         awaitCount(8)
         seedFavorite(DANGLING_URI)
 
         openFavoritesTab()
 
-        // A provider failure resolves the whole batch to nothing. That is not
-        // proof of deletion, so the favorite stays in Room.
+        // A typed, empty-but-successful lookup confirms this exact URI is
+        // dangling. This differs from Unavailable, which retains the row.
         awaitText(str(R.string.favorites_empty))
-        composeRule.waitForIdle()
-        assertEquals(1, favoriteCount())
+        composeRule.waitUntil(5_000) { favoriteCount() == 0 }
+        assertEquals(0, favoriteCount())
     }
 
     // ------------------------------------------------------------------- delete

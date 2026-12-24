@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.crowleysimon.gallery.R
+import com.crowleysimon.gallery.ui.components.MediaUnavailableBanner
 import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.MutedText
 import com.crowleysimon.family.ui.components.ScreenHeader
@@ -47,7 +48,7 @@ fun DetailsRoute(
 ) {
     LaunchedEffect(uri) { viewModel.start(uri) }
     val state by viewModel.state.collectAsStateWithLifecycle()
-    DetailsScreen(state = state, onClose = onClose)
+    DetailsScreen(state = state, onClose = onClose, onRetry = viewModel::retry)
 }
 
 /**
@@ -58,6 +59,7 @@ fun DetailsRoute(
 fun DetailsScreen(
     state: DetailsUiState,
     onClose: () -> Unit,
+    onRetry: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val focusRequester = remember { FocusRequester() }
@@ -100,6 +102,15 @@ fun DetailsScreen(
                         modifier = Modifier
                             .align(Alignment.Center)
                             .testTag("details-loading"),
+                    )
+                }
+
+                state.unavailable -> {
+                    MediaUnavailableBanner(
+                        onRetry = onRetry,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 24.dp),
                     )
                 }
 

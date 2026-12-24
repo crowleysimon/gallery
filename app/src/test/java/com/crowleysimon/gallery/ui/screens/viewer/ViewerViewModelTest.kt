@@ -8,6 +8,7 @@ import com.crowleysimon.gallery.data.FavoritesRepository
 import com.crowleysimon.gallery.data.DeleteCoordinator
 import com.crowleysimon.gallery.data.MediaRepository
 import com.crowleysimon.gallery.data.MessageStore
+import com.crowleysimon.gallery.data.MediaResult
 import com.crowleysimon.gallery.data.SettingsStore
 import com.crowleysimon.gallery.data.ViewerSource
 import com.crowleysimon.gallery.domain.LibraryQuery
@@ -16,6 +17,7 @@ import com.crowleysimon.gallery.domain.MediaItem
 import com.crowleysimon.gallery.domain.MediaType
 import com.crowleysimon.gallery.domain.SortOrder
 import com.crowleysimon.gallery.domain.ZoomRules
+import com.crowleysimon.gallery.testing.*
 import com.crowleysimon.gallery.testing.FakeFavoriteDao
 import com.crowleysimon.gallery.testing.FakeMediaDeleter
 import com.crowleysimon.gallery.testing.FakeMediaRepository
@@ -92,11 +94,12 @@ class ViewerViewModelTest {
     ) {
         val deadline = System.currentTimeMillis() + 5_000
         while (System.currentTimeMillis() < deadline) {
-            advanceUntilIdle()
+            // Polling for readiness must not fire the slideshow's periodic ticker.
+            runCurrent()
             if (predicate()) return
             Thread.sleep(5)
         }
-        advanceUntilIdle()
+        runCurrent()
         assertTrue(message, predicate())
     }
 
@@ -117,6 +120,31 @@ class ViewerViewModelTest {
             Thread.sleep(5)
         }
         assertTrue(message, predicate())
+    }
+
+    @Test
+    fun restoredItemsBeyondTheOldLimitSupportPaginationAndMutation() = runTest(main.testDispatcher) {
+        for (position in listOf(9_999, 10_000, 10_001)) {
+            val repository = newRepository(count = 10_003)
+            val target = repository.page(LibraryQuery(), position, 1).single()
+            val viewModel = newViewModel(repository)
+            viewModel.start(ViewerSource.photos(), target.uri)
+            awaitUntil { !viewModel.state.value.loading }
+            assertEquals("position $position", position, viewModel.state.value.index)
+            assertEquals(target.uri, viewModel.state.value.item?.uri)
+            viewModel.next()
+            awaitUntil { viewModel.state.value.index == position + 1 }
+            assertEquals(position + 1, viewModel.state.value.index)
+            viewModel.previous()
+            assertEquals(position, viewModel.state.value.index)
+
+            repository.add(galleryItem(index = 20_000, name = "$position-mutated.jpg"))
+            viewModel.start(ViewerSource.photos(), target.uri)
+            awaitUntil { !viewModel.state.value.loading }
+            assertEquals(target.uri, viewModel.state.value.item?.uri)
+            assertFalse(viewModel.state.value.unavailable)
+            viewModel.dispose()
+        }
     }
 
     @Test
@@ -608,7 +636,7 @@ class ViewerViewModelTest {
     }
 
     @Test
-    fun startSlideshowIsIgnoredForAVideo() = runTest(main.testDispatcher) {
+fun startSlideshowIsIgnoredForAVideo() = runTest(main.testDispatcher) {
         val video = galleryItem(0, name = "Clip.mp4", type = MediaType.VIDEO)
         val repository = FakeMediaRepository(listOf(video))
         val viewModel = newViewModel(repository)
@@ -619,6 +647,29 @@ class ViewerViewModelTest {
         assertEquals(video.uri, viewModel.state.value.item?.uri)
         assertFalse(viewModel.state.value.slideshow)
         assertTrue(viewModel.state.value.chromeVisible)
+    }
+
+    @Test
+    fun favoritesPagingAdvancesByInputsWhenRowsAreMissing() = runTest(main.testDispatcher) {
+        val items = (0 until 201).map { galleryItem(it) }
+        val repository = FakeMediaRepository(items)
+        val entities = buildList {
+            add(FavoriteEntity("content://media/external/images/media/9999", 100))
+            addAll(items.map { FavoriteEntity(it.uri, 99) })
+        }
+        val viewModel = newViewModel(
+            repository,
+            favorites = FavoritesRepository(FakeFavoriteDao(entities), clock),
+        )
+        viewModel.start(ViewerSource.favorites(), items[199].uri)
+        awaitUntil { viewModel.state.value.item?.uri == items[199].uri }
+        assertEquals(199, viewModel.state.value.index)
+
+        viewModel.next()
+        awaitUntil { viewModel.state.value.item?.uri == items[200].uri }
+        assertEquals(200, viewModel.state.value.index)
+        assertEquals(listOf(200, 2), repository.batchRequests.map { it.size })
+        viewModel.dispose()
     }
 
     @Test
@@ -743,7 +794,7 @@ private class GatedRepository(private val delegate: FakeMediaRepository) :
         gate.countDown()
     }
 
-    override fun page(query: LibraryQuery, offset: Int, limit: Int): List<MediaItem> {
+    override fun pageAfter(query: LibraryQuery, after: MediaItem?, limit: Int): MediaResult<List<MediaItem>> {
         if (gated) {
             pageInFlight = true
             try {
@@ -752,6 +803,6 @@ private class GatedRepository(private val delegate: FakeMediaRepository) :
                 pageInFlight = false
             }
         }
-        return delegate.page(query, offset, limit)
+        return delegate.pageAfter(query, after, limit)
     }
 }

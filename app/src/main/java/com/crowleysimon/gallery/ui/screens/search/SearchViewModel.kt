@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.crowleysimon.gallery.data.MediaRepository
+import com.crowleysimon.gallery.data.MediaResult
 import com.crowleysimon.gallery.data.SettingsStore
 import com.crowleysimon.gallery.di.IoDispatcher
 import com.crowleysimon.gallery.domain.MediaItem
@@ -22,6 +23,7 @@ data class SearchUiState(
     val query: String = "",
     val results: List<MediaItem> = emptyList(),
     val searching: Boolean = false,
+    val unavailable: Boolean = false,
 )
 
 /**
@@ -74,6 +76,10 @@ class SearchViewModel @Inject constructor(
         _state.value = SearchUiState()
     }
 
+    fun retry() {
+        if (_state.value.query.isNotBlank()) search(_state.value.query)
+    }
+
     private fun search(text: String) {
         searchJob?.cancel()
         val requestGeneration = ++generation
@@ -81,11 +87,16 @@ class SearchViewModel @Inject constructor(
 
         searchJob = viewModelScope.launch {
             val filter = settings.filter.first()
-            val results = withContext(ioDispatcher) {
-                repository.search(text, filter, MAX_RESULTS)
+            val result = withContext(ioDispatcher) {
+                repository.searchResult(text, filter, MAX_RESULTS)
             }
             if (requestGeneration != generation) return@launch
-            _state.value = SearchUiState(query = text, results = results, searching = false)
+            when (result) {
+                is MediaResult.Found -> _state.value = SearchUiState(
+                    query = text, results = result.value,
+                )
+                else -> _state.value = SearchUiState(query = text, unavailable = true)
+            }
         }
     }
 

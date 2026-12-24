@@ -1,7 +1,9 @@
 package com.crowleysimon.gallery.data
 
 import android.provider.MediaStore
+import com.crowleysimon.gallery.domain.MediaType
 import com.crowleysimon.gallery.domain.SortOrder
+import com.crowleysimon.gallery.testing.galleryItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -49,6 +51,37 @@ class MediaStoreOrderTest {
             assertTrue("$sort must use the seconds timeline", sql.contains("$dateTaken / 1000"))
             assertTrue("$sort must order by numeric id", sql.endsWith("$id ASC"))
             assertFalse("$sort must not order by millisecond COALESCE", sql.contains("COALESCE"))
+        }
+    }
+
+    @Test
+    fun aCursorFromAnotherTypeStillProducesValidDirectionalPredicates() {
+        for (sort in SortOrder.entries) {
+            val cursor = galleryItem(4, type = MediaType.VIDEO)
+            // Global ordering is IMAGE before VIDEO at equal primary keys.
+            // An image cursor therefore includes tied videos, and vice versa.
+            val (earlierTypeSql, earlierTypeArgs) = MediaStoreOrder.after(
+                sort,
+                galleryItem(4, type = MediaType.IMAGE),
+                MediaType.VIDEO,
+            )
+            assertFalse(earlierTypeSql.contains("AND )"))
+            assertFalse(earlierTypeSql.contains("AND 0"))
+            assertFalse(earlierTypeSql.contains("_id >"))
+            assertTrue("$sort SQL=$earlierTypeSql", earlierTypeSql.contains("AND (1)"))
+            assertEquals(if (sort == SortOrder.NAME) 5 else 2, earlierTypeArgs.size)
+
+            val (laterTypeSql, laterTypeArgs) = MediaStoreOrder.after(
+                sort,
+                cursor,
+                MediaType.IMAGE,
+            )
+            assertTrue(laterTypeSql.contains("AND (0)"))
+            assertEquals(if (sort == SortOrder.NAME) 5 else 2, laterTypeArgs.size)
+
+            val (sameTypeSql, sameTypeArgs) = MediaStoreOrder.after(sort, cursor, MediaType.VIDEO)
+            assertTrue(sameTypeSql.contains("$id > ?"))
+            assertEquals(if (sort == SortOrder.NAME) 6 else 3, sameTypeArgs.size)
         }
     }
 

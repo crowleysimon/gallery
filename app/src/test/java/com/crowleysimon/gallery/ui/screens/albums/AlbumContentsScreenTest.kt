@@ -81,6 +81,7 @@ class AlbumContentsScreenTest {
                         onSearch = { searchCalls++ },
                     ),
                     controller = controller,
+                    onRetry = { },
                 )
             }
         }

@@ -47,6 +47,15 @@
                 <data android:mimeType="video/*" />
             </intent-filter>
         </activity>
+        <provider
+            android:name=".data.GalleryFileProvider"
+            android:authorities="${applicationId}.gallery-share"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/share_paths" />
+        </provider>
     </application>
 
 </manifest>
