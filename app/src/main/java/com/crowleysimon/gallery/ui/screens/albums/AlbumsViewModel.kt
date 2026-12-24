@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.crowleysimon.gallery.data.AccessState
 import com.crowleysimon.gallery.data.AccessStateStore
 import com.crowleysimon.gallery.data.MediaRepository
+import com.crowleysimon.gallery.data.MediaResult
 import com.crowleysimon.gallery.data.SettingsStore
 import com.crowleysimon.gallery.di.IoDispatcher
 import com.crowleysimon.gallery.domain.Bucket
@@ -24,6 +25,7 @@ data class AlbumsUiState(
     val buckets: List<Bucket> = emptyList(),
     val loading: Boolean = true,
     val partialAccess: Boolean = false,
+    val unavailable: Boolean = false,
 )
 
 /**
@@ -57,16 +59,20 @@ class AlbumsViewModel @Inject constructor(
         _state.update { it.copy(loading = it.buckets.isEmpty()) }
 
         viewModelScope.launch(loadDispatcher) {
-            val buckets = repository.buckets(requestFilter)
+            val result = repository.bucketsResult(requestFilter)
             if (requestGeneration != generation.get()) return@launch
-            val visible = buckets
+            if (result !is MediaResult.Found) {
+                _state.update { it.copy(loading = false, unavailable = true) }
+                return@launch
+            }
+            val visible = result.value
                 .filter { it.count > 0 }
                 .sortedWith(
                     compareByDescending<Bucket> { it.latestAtEpochSec }
                         .thenBy { it.name.lowercase() }
                         .thenBy { it.id },
                 )
-            _state.update { it.copy(buckets = visible, loading = false) }
+            _state.update { it.copy(buckets = visible, loading = false, unavailable = false) }
         }
     }
 

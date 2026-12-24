@@ -30,6 +30,7 @@ import com.crowleysimon.gallery.domain.MediaItem
 import com.crowleysimon.gallery.domain.MediaType
 import com.crowleysimon.family.ui.components.Hint
 import com.crowleysimon.family.ui.components.HintBar
+import com.crowleysimon.gallery.ui.components.MediaUnavailableBanner
 import com.crowleysimon.gallery.ui.components.LocalRootEntryFocus
 import com.crowleysimon.gallery.ui.components.PartialAccessBanner
 import com.crowleysimon.gallery.ui.components.RootEntryFocus
@@ -57,6 +58,7 @@ data class PhotosCallbacks(
     val onShare: (List<String>) -> Unit,
     val onDelete: (List<String>) -> Unit,
     val onLoadMore: () -> Unit = {},
+    val onRetry: () -> Unit = {},
     val onSearch: () -> Unit = {},
     val onEmptyActions: () -> Unit = {},
 )
@@ -264,6 +266,7 @@ fun PhotosScreen(
                     .onFocusChanged { if (it.isFocused) focusTarget = PhotosFocus.Tabs },
                 onDown = { gridFocus.requestFocus() },
             )
+            MediaUnavailableBanner(visible = state.unavailable, onRetry = callbacks.onRetry)
             if (state.partialAccess) {
                 PartialAccessBanner(
                     focused = focusTarget == PhotosFocus.Banner,
@@ -451,6 +454,7 @@ fun PhotosRoute(
             onShare = onShare,
             onDelete = onDelete,
             onLoadMore = viewModel::loadMore,
+            onRetry = viewModel::refresh,
             onSearch = onSearch,
             onEmptyActions = onEmptyActions,
         ),

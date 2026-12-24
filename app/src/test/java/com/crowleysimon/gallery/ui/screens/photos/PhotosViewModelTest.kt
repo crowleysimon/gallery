@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import com.crowleysimon.gallery.data.AccessState
 import com.crowleysimon.gallery.data.AccessStateStore
 import com.crowleysimon.gallery.data.DeleteCoordinator
@@ -17,6 +18,7 @@ import com.crowleysimon.gallery.domain.LibraryQuery
 import com.crowleysimon.gallery.domain.MediaFilter
 import com.crowleysimon.gallery.domain.MediaType
 import com.crowleysimon.gallery.domain.SortOrder
+import com.crowleysimon.gallery.testing.*
 import com.crowleysimon.gallery.testing.FIXED_LIBRARY_TIMELINE
 import com.crowleysimon.gallery.testing.FakeFavoriteDao
 import com.crowleysimon.gallery.testing.FakeMediaRepository
@@ -28,9 +30,15 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.UUID
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -72,12 +80,13 @@ class PhotosViewModelTest {
         savedStateHandle: SavedStateHandle = SavedStateHandle(),
         selectionController: SelectionController = SelectionController(),
         favorites: FavoritesRepository = FavoritesRepository(FakeFavoriteDao(), clock),
+        ioDispatcher: CoroutineDispatcher = main.testDispatcher,
     ) = PhotosViewModel(
         repository = repository,
         settings = settings,
         accessStore = accessStore,
         clock = clock,
-        ioDispatcher = main.testDispatcher,
+        ioDispatcher = ioDispatcher,
         deleteCoordinator = DeleteCoordinator(FakeMediaDeleter()),
         messageStore = MessageStore(),
         selectionController = selectionController,
@@ -85,12 +94,17 @@ class PhotosViewModelTest {
         savedStateHandle = savedStateHandle,
     )
 
-    private fun TestScope.awaitUntil(message: String = "state did not settle", predicate: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + 3_000
-        while (System.currentTimeMillis() < deadline) {
+    private suspend fun TestScope.awaitUntil(
+        message: String = "state did not settle",
+        predicate: suspend () -> Boolean,
+    ) {
+        val deadline = System.nanoTime() + 3_000_000_000
+        while (System.nanoTime() < deadline) {
             advanceUntilIdle()
             if (predicate()) return
-            Thread.sleep(5)
+            // DataStore delivers on real IO. Suspend and let runTest wait for
+            // that work rather than black-box sleeping on the test thread.
+            withContext(Dispatchers.IO) { delay(5) }
         }
         advanceUntilIdle()
         assertTrue(message, predicate())
@@ -232,6 +246,34 @@ class PhotosViewModelTest {
     }
 
     @Test
+    fun lateUnfilteredLoadCannotOverwriteTheVideosFilter() = runTest(main.testDispatcher) {
+        val repository = newRepository()
+        repository.add(galleryItem(900, name = "clip.mp4", type = MediaType.VIDEO, durationMs = 65_000L))
+        repository.blockAllCount = true
+        val settings = newSettings()
+        // Read the initial setting before launching the deliberately stale load.
+        awaitUntil { settings.filter.first() == MediaFilter.ALL }
+        val viewModel = newViewModel(repository, settings, ioDispatcher = Dispatchers.IO)
+        try {
+            val initialCount = async(Dispatchers.IO) {
+                repository.allCountRequests.receive()
+            }
+            awaitUntil { initialCount.isCompleted }
+            settings.setFilter(MediaFilter.VIDEOS)
+            repository.allowAllCount.countDown()
+            awaitUntil {
+                viewModel.state.value.total == 1 &&
+                    viewModel.state.value.loadedItems().singleOrNull()?.type == MediaType.VIDEO
+            }
+            val video = viewModel.state.value.loadedItems().single()
+            assertEquals(65_000L, video.durationMs)
+        } finally {
+            repository.allowAllCount.countDown()
+            viewModel.viewModelScope.cancel()
+        }
+    }
+
+    @Test
     fun filteringRefreshesTheCountAndTheItems() = runTest(main.testDispatcher) {
         val repository = newRepository()
         repository.add(
@@ -304,6 +346,26 @@ class PhotosViewModelTest {
 
         assertEquals(449, viewModel.state.value.loadedItems().size)
         assertEquals(focused.uri, viewModel.state.value.focusUri)
+    }
+
+    @Test
+    fun anAppendFailureKeepsTheCurrentWindowAndRetryLoadsItAgain() = runTest(main.testDispatcher) {
+        val repository = newRepository()
+        val viewModel = newViewModel(repository, newSettings())
+        awaitUntil { viewModel.state.value.loadedItems().size == 200 }
+        val previous = viewModel.state.value.loadedItems()
+
+        repository.unavailable = true
+        viewModel.loadMore()
+        awaitUntil { viewModel.state.value.unavailable }
+        assertEquals(previous, viewModel.state.value.loadedItems())
+        assertFalse(viewModel.state.value.loadingMore)
+
+        repository.unavailable = false
+        viewModel.refresh()
+        awaitUntil { !viewModel.state.value.unavailable }
+        viewModel.loadMore()
+        awaitUntil { viewModel.state.value.loadedItems().size == 400 }
     }
 
     @Test

@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.SavedStateHandle
 import com.crowleysimon.gallery.data.MediaRepository
+import com.crowleysimon.gallery.data.MediaResult
 import com.crowleysimon.gallery.data.SettingsStore
 import com.crowleysimon.gallery.domain.LibraryQuery
 import com.crowleysimon.gallery.domain.MediaFilter
@@ -186,6 +187,23 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun unavailableDoesNotLookEmptyAndRetryLoadsResults() = runTest(main.testDispatcher) {
+        val item = galleryItem(0, name = "Beach.jpg")
+        val repository = FakeMediaRepository(listOf(item)).apply { unavailable = true }
+        val viewModel = newViewModel(repository)
+
+        viewModel.onQueryChange("beach")
+        awaitUntil { viewModel.state.value.unavailable }
+        assertTrue(viewModel.state.value.results.isEmpty())
+        assertFalse(viewModel.state.value.searching)
+
+        repository.unavailable = false
+        viewModel.retry()
+        awaitUntil { viewModel.state.value.results == listOf(item) }
+        assertFalse(viewModel.state.value.unavailable)
+    }
+
+    @Test
     fun clearingRemovesTheQueryResultsAndSavedState() = runTest(main.testDispatcher) {
         val repository = FakeMediaRepository(listOf(galleryItem(0, name = "Beach.jpg")))
         val handle = SavedStateHandle()
@@ -244,11 +262,11 @@ private class GatedSearchRepository(private val delegate: MediaRepository) :
 
     fun release() = gate.countDown()
 
-    override fun search(text: String, filter: MediaFilter, limit: Int): List<MediaItem> {
+    override fun searchResult(text: String, filter: MediaFilter, limit: Int): MediaResult<List<MediaItem>> {
         if (text == "slow") {
             started = true
             gate.await(5, TimeUnit.SECONDS)
         }
-        return delegate.search(text, filter, limit)
+        return delegate.searchResult(text, filter, limit)
     }
 }

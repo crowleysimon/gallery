@@ -21,6 +21,7 @@ import com.crowleysimon.gallery.domain.LibraryQuery
 import com.crowleysimon.gallery.domain.MediaFilter
 import com.crowleysimon.gallery.domain.MediaType
 import com.crowleysimon.gallery.domain.SortOrder
+import com.crowleysimon.gallery.testing.*
 import com.crowleysimon.gallery.testing.FakeFavoriteDao
 import com.crowleysimon.gallery.testing.FakeMediaDeleter
 import com.crowleysimon.gallery.testing.FakeMediaRepository
@@ -211,6 +212,27 @@ class AlbumContentsViewModelTest {
         assertEquals(253, viewModel.state.value.total)
         assertEquals(253, viewModel.state.value.loadedItems().map { it.uri }.distinct().size)
         assertFalse(viewModel.state.value.loadingMore)
+    }
+
+    @Test
+    fun anAlbumAppendFailureRetainsItsWindowAndCanBeRetried() = runTest(main.testDispatcher) {
+        val repository = FakeMediaRepository(camera(253))
+        val viewModel = newViewModel(repository)
+        viewModel.start("camera")
+        awaitUntil { viewModel.state.value.loadedItems().size == 200 }
+        val previous = viewModel.state.value.loadedItems()
+
+        repository.unavailable = true
+        viewModel.loadMore()
+        awaitUntil { viewModel.state.value.unavailable }
+        assertEquals(previous, viewModel.state.value.loadedItems())
+        assertFalse(viewModel.state.value.loadingMore)
+
+        repository.unavailable = false
+        viewModel.refresh()
+        awaitUntil { !viewModel.state.value.unavailable }
+        viewModel.loadMore()
+        awaitUntil { viewModel.state.value.loadedItems().size == 253 }
     }
 
     @Test

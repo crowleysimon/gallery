@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.crowleysimon.gallery.data.FavoritesRepository
 import com.crowleysimon.gallery.data.DeleteCoordinator
 import com.crowleysimon.gallery.data.MediaRepository
+import com.crowleysimon.gallery.data.MediaResult
 import com.crowleysimon.gallery.data.MessageStore
 import com.crowleysimon.gallery.data.SettingsStore
 import com.crowleysimon.gallery.data.ViewerSource
@@ -969,7 +970,7 @@ private class GatedVideoRepository(
         gate.countDown()
     }
 
-    override fun page(query: LibraryQuery, offset: Int, limit: Int): List<MediaItem> {
+    override fun pageAfter(query: LibraryQuery, after: MediaItem?, limit: Int): MediaResult<List<MediaItem>> {
         if (gated) {
             pageInFlight = true
             try {
@@ -978,6 +979,6 @@ private class GatedVideoRepository(
                 pageInFlight = false
             }
         }
-        return delegate.page(query, offset, limit)
+        return delegate.pageAfter(query, after, limit)
     }
 }

@@ -11,6 +11,8 @@ import com.crowleysimon.gallery.data.DeleteResult
 import com.crowleysimon.gallery.data.FavoriteEntity
 import com.crowleysimon.gallery.data.FavoritesRepository
 import com.crowleysimon.gallery.data.MediaRepository
+import com.crowleysimon.gallery.data.MediaItems
+import com.crowleysimon.gallery.data.MediaResult
 import com.crowleysimon.gallery.data.MessageStore
 import com.crowleysimon.gallery.data.SettingsStore
 import com.crowleysimon.gallery.di.IoDispatcher
@@ -30,11 +32,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class FavoritesUiState(
     val groups: List<GalleryGroup> = emptyList(),
     val total: Int = 0,
     val loading: Boolean = true,
+    val loadingMore: Boolean = false,
+    val unavailable: Boolean = false,
     val partialAccess: Boolean = false,
     val columns: Int = SettingsStore.DEFAULT_GRID_COLUMNS,
     val favoriteUris: Set<String> = emptySet(),
@@ -62,7 +67,6 @@ class FavoritesViewModel @Inject constructor(
     private val _state = MutableStateFlow(FavoritesUiState())
     val state: StateFlow<FavoritesUiState> = _state.asStateFlow()
 
-    private val loadDispatcher = ioDispatcher.limitedParallelism(1)
     private val generation = AtomicInteger(0)
 
     /** Set by the access collector; Volatile so an IO load sees the latest grant. */
@@ -71,87 +75,135 @@ class FavoritesViewModel @Inject constructor(
     @Volatile
     private var currentFavorites: List<FavoriteEntity> = emptyList()
     private var loadJob: Job? = null
+    private var pendingWindow: List<FavoriteEntity> = emptyList()
+    private var pendingAccess: AccessState? = null
+    private var pendingMediaRevision = -1L
+    private var mediaRevision = 0L
+    private var loadedEntries: List<FavoriteEntity> = emptyList()
+    private val mediaCache = mutableMapOf<String, MediaItem>()
     private var restoredFocusUri: String? = savedStateHandle[KEY_FOCUS_URI]
 
     init {
-        observeFavorites()
+        // Capture an already-known grant before Favorites can request its first
+        // window; the access observer still handles subsequent grant changes.
         observeAccess()
+        observeFavorites()
         observeRepository()
         observeGridColumns()
         observeDeleteResults()
     }
 
     fun refresh() {
+        val windowSize = maxOf(PAGE_SIZE, loadedEntries.size)
+        val pageEntries = currentFavorites.take(windowSize)
+        // Initial Favorites/access emissions can request the same window. Coalesce
+        // in-flight and completed windows, but never a provider/cache invalidation.
+        if (
+            !_state.value.unavailable &&
+            (loadJob?.isActive == true || loadedEntries == pageEntries) &&
+            pendingAccess == currentAccess && pendingWindow == pageEntries &&
+            pendingMediaRevision == mediaRevision
+        ) return
         val requestGeneration = generation.incrementAndGet()
-        _state.update { it.copy(loading = it.groups.isEmpty()) }
+        pendingWindow = pageEntries
+        pendingAccess = currentAccess
+        pendingMediaRevision = mediaRevision
+        _state.update { it.copy(loading = it.groups.isEmpty(), loadingMore = false) }
         loadJob?.cancel()
 
-        loadJob = viewModelScope.launch(loadDispatcher) {
-            val entries = currentFavorites
+        loadJob = viewModelScope.launch {
             val access = currentAccess
-            val items = repository.items(entries.map { it.uri })
-
-            // A newer refresh (or a favorite change) owns the state now; in
-            // particular a stale snapshot must never reach the prune below.
-            if (requestGeneration != generation.get()) return@launch
-
-            var effectiveEntries = entries
-            // A whole batch that resolves to nothing is unverifiable, not
-            // proof that every favorite is gone: a transient provider failure
-            // or unmounted volume would otherwise wipe the list. Render the
-            // empty grid and let a later successful load prune.
-            val wholeBatchUnresolved = entries.isNotEmpty() && items.isEmpty()
-            if (access == AccessState.Full &&
-                currentAccess == AccessState.Full &&
-                !wholeBatchUnresolved
-            ) {
-                val resolved = items.mapTo(HashSet()) { it.uri }
-                val dangling = entries.map { it.uri }.filter { it !in resolved }
-                if (dangling.isNotEmpty()) {
-                    // Only rows in this snapshot AND still present AND still
-                    // unresolved may be removed. A favorite added while the
-                    // snapshot was resolving is absent from [entries] and is
-                    // therefore untouchable here.
-                    val latest = favorites.favorites.first().mapTo(HashSet()) { it.uri }
-                    val toRemove = dangling.filter { it in latest }
-                    if (toRemove.isNotEmpty()) {
-                        favorites.remove(toRemove)
-                        effectiveEntries = entries.filterNot { it.uri in toRemove }
-                    }
+            val result = resolve(pageEntries)
+            when (result) {
+                is MediaResult.Found -> {
+                    // A newer generation must never apply, cache or prune an
+                    // old snapshot, even when its provider query cannot be cancelled.
                     if (requestGeneration != generation.get()) return@launch
+                    mediaCache.putAll(result.value.items.associateBy { it.uri })
+                    var effectiveEntries = pageEntries
+                    val batch = result.value
+                    if (access == AccessState.Full && currentAccess == AccessState.Full &&
+                        batch.confirmedMissing.isNotEmpty()
+                    ) {
+                        // Only the exact URIs positively confirmed absent may be deleted.
+                        val latest = favorites.favorites.first().mapTo(HashSet()) { it.uri }
+                        val toRemove = batch.confirmedMissing.filter { it in latest }
+                        if (toRemove.isNotEmpty()) {
+                            favorites.remove(toRemove)
+                            effectiveEntries = pageEntries.filterNot { it.uri in toRemove }
+                        }
+                        if (requestGeneration != generation.get()) return@launch
+                    }
+                    loadedEntries = effectiveEntries
+                    val items = effectiveEntries.mapNotNull { entry -> mediaCache[entry.uri] }
+                    apply(effectiveEntries, items)
+                }
+                else -> {
+                    if (requestGeneration == generation.get()) {
+                        _state.update {
+                            it.copy(loading = false, loadingMore = false, unavailable = true)
+                        }
+                    }
                 }
             }
-            apply(effectiveEntries, items)
         }
+    }
+
+    fun loadMore() {
+        val snapshot = _state.value
+        if (snapshot.loading || snapshot.loadingMore || loadJob?.isActive == true) return
+        val entries = currentFavorites
+        if (loadedEntries.isEmpty() || loadedEntries.size >= entries.size) return
+        val previousCount = loadedEntries.size
+        val page = entries.drop(previousCount).take(PAGE_SIZE)
+        val requestGeneration = generation.get()
+        _state.update { it.copy(loadingMore = true) }
+        loadJob = viewModelScope.launch {
+            val result = resolve(page)
+            if (requestGeneration != generation.get()) return@launch
+            if (result !is MediaResult.Found) {
+                _state.update { it.copy(loadingMore = false, unavailable = true) }
+                return@launch
+            }
+            mediaCache.putAll(result.value.items.associateBy { it.uri })
+            val combined = (loadedEntries + page).distinctBy { it.uri }
+            loadedEntries = combined
+            apply(combined, combined.mapNotNull { mediaCache[it.uri] })
+        }
+    }
+
+    private suspend fun resolve(entries: List<FavoriteEntity>): MediaResult<MediaItems> {
+        // The only owner of the mutable cache is Main. A cancelled, stale IO
+        // result can therefore never overwrite a newer invalidated snapshot.
+        val cached = mediaCache.toMap()
+        val unresolved = entries.map { it.uri }.filterNot(cached::containsKey)
+        if (unresolved.isEmpty()) {
+            return MediaResult.Found(MediaItems(entries.mapNotNull { cached[it.uri] }))
+        }
+        return when (val result = withContext(ioDispatcher) {
+            repository.itemsResult(unresolved)
+        }) {
+            is MediaResult.Found -> {
+                val resolved = cached + result.value.items.associateBy { it.uri }
+                MediaResult.Found(
+                    MediaItems(
+                        items = entries.mapNotNull { resolved[it.uri] },
+                        confirmedMissing = result.value.confirmedMissing,
+                    ),
+                )
+            }
+            else -> result
+        }
+    }
+
+    private fun invalidateMediaCache() {
+        mediaCache.clear()
     }
 
     fun focus(uri: String) {
         savedStateHandle[KEY_FOCUS_URI] = uri
         if (_state.value.focusUri == uri) return
         _state.update { it.copy(focusUri = uri) }
-    }
-
-    /**
-     * Lazy prune hook for callers that already resolved the library. It is a
-     * no-op under partial access, where an absent URI may merely be unselected.
-     */
-    fun pruneIfFullAccess(validUris: List<String>) {
-        if (currentAccess != AccessState.Full) return
-        viewModelScope.launch(loadDispatcher) {
-            val valid = validUris.toSet()
-            // Snapshot first, then re-read before deleting. Rows added after
-            // this call are not in the snapshot and can never be removed.
-            val snapshot = favorites.favorites.first().map { it.uri }
-            // An empty valid set — or one that shares nothing with the
-            // snapshot — is the same unverifiable batch as a zero-row
-            // repository lookup: never treat it as "all favorites vanished".
-            if (snapshot.isNotEmpty() && snapshot.none { it in valid }) return@launch
-            val unresolved = snapshot.filter { it !in valid }
-            if (unresolved.isEmpty() || currentAccess != AccessState.Full) return@launch
-            val latest = favorites.favorites.first().mapTo(HashSet()) { it.uri }
-            val toRemove = unresolved.filter { it in latest }
-            if (toRemove.isNotEmpty()) favorites.remove(toRemove)
-        }
     }
 
     private fun apply(entries: List<FavoriteEntity>, items: List<MediaItem>) {
@@ -174,6 +226,8 @@ class FavoritesViewModel @Inject constructor(
                 total = items.size,
                 loading = false,
                 partialAccess = currentAccess == AccessState.Partial,
+                loadingMore = false,
+                unavailable = false,
                 favoriteUris = entries.mapTo(HashSet()) { entry -> entry.uri },
                 focusUri = focus,
             )
@@ -201,7 +255,7 @@ class FavoritesViewModel @Inject constructor(
 
     private fun observeAccess() {
         var previous: AccessState? = null
-        viewModelScope.launch(ioDispatcher) {
+        viewModelScope.launch {
             accessStore.state.collect { access ->
                 currentAccess = access
                 _state.update {
@@ -214,6 +268,7 @@ class FavoritesViewModel @Inject constructor(
                 // includes the first grant and Denied -> Full, not only moves
                 // between Partial and Full.
                 if (isVisible && previous != access) {
+                    invalidateMediaCache()
                     refresh()
                 }
                 previous = access
@@ -222,8 +277,12 @@ class FavoritesViewModel @Inject constructor(
     }
 
     private fun observeRepository() {
-        viewModelScope.launch(ioDispatcher) {
-            repository.changes.collect { refresh() }
+        viewModelScope.launch {
+            repository.changes.collect {
+                mediaRevision++
+                invalidateMediaCache()
+                refresh()
+            }
         }
     }
 
@@ -255,6 +314,7 @@ class FavoritesViewModel @Inject constructor(
     }
 
     private companion object {
+        const val PAGE_SIZE = 200
         const val KEY_FOCUS_URI = "favoritesFocusUri"
     }
 }

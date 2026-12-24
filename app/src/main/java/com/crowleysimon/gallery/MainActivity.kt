@@ -53,6 +53,14 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.launch
 
+/** True only when Android accepted the sender; false is a launch failure, not denial. */
+internal fun runDeleteConsentLaunch(launch: () -> Unit): Boolean = try {
+    launch()
+    true
+} catch (_: Exception) {
+    false
+}
+
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject
@@ -89,15 +97,16 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 deleteCoordinator.requests.collect { request ->
-                    try {
+                    val launched = runDeleteConsentLaunch {
                         deleteLauncher.launch(
                             androidx.activity.result.IntentSenderRequest.Builder(request.sender)
                                 .build(),
                         )
-                    } catch (_: Exception) {
+                    }
+                    if (!launched) {
                         // A provider can reject the sender at launch time; the
                         // originating screen still needs its honest failure.
-                        deleteCoordinator.onConsentResult(approved = false)
+                        deleteCoordinator.onLaunchFailure()
                     }
                 }
             }

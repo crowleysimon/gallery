@@ -22,6 +22,7 @@ import com.crowleysimon.gallery.data.ViewerSource
 import com.crowleysimon.gallery.domain.LibraryQuery
 import com.crowleysimon.gallery.domain.MediaItem
 import com.crowleysimon.gallery.domain.MediaType
+import com.crowleysimon.gallery.testing.*
 import com.crowleysimon.gallery.testing.FakeFavoriteDao
 import com.crowleysimon.gallery.testing.FakeMediaDeleter
 import com.crowleysimon.gallery.testing.FakeMediaRepository

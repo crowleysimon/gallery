@@ -10,6 +10,7 @@ import com.crowleysimon.gallery.data.DeleteCoordinator
 import com.crowleysimon.gallery.data.DeleteResult
 import com.crowleysimon.gallery.data.FavoritesRepository
 import com.crowleysimon.gallery.data.MediaRepository
+import com.crowleysimon.gallery.data.MediaResult
 import com.crowleysimon.gallery.data.MessageStore
 import com.crowleysimon.gallery.data.SettingsStore
 import com.crowleysimon.gallery.di.IoDispatcher
@@ -37,6 +38,7 @@ data class AlbumContentsUiState(
     val total: Int = 0,
     val loading: Boolean = true,
     val loadingMore: Boolean = false,
+    val unavailable: Boolean = false,
     val focusUri: String? = null,
     val columns: Int = SettingsStore.DEFAULT_GRID_COLUMNS,
     val favoriteUris: Set<String> = emptySet(),
@@ -76,6 +78,8 @@ class AlbumContentsViewModel @Inject constructor(
     private var loaded: List<MediaItem> = emptyList()
     private var loadJob: Job? = null
     private var loadMoreJob: Job? = null
+    private var nextCursor: MediaItem? = null
+    private var reachedEnd = false
     private var restoredFocusUri: String? = null
     private var restoredLoadedCount: Int = 0
 
@@ -108,6 +112,8 @@ class AlbumContentsViewModel @Inject constructor(
 
         this.bucketId = bucketId
         enteredAccess = access
+        nextCursor = null
+        reachedEnd = false
         loaded = emptyList()
         query = query.copy(bucketId = bucketId)
         restoredFocusUri = savedStateHandle[focusKey(bucketId)]
@@ -146,23 +152,34 @@ class AlbumContentsViewModel @Inject constructor(
             val previousIndex = loaded.indexOfFirst { it.uri == previousFocus }
                 .takeIf { it >= 0 } ?: 0
 
-            val total = repository.count(request)
-            val page = repository.page(request, 0, windowSize)
+            val total = repository.countResult(request)
+            if (total !is MediaResult.Found) {
+                publishMediaFailure(requestGeneration)
+                return@launch
+            }
+            val page = repository.pageAfter(request, null, windowSize)
+            if (page !is MediaResult.Found) {
+                publishMediaFailure(requestGeneration)
+                return@launch
+            }
             if (requestGeneration != generation.get()) return@launch
 
-            loaded = page
-            page.firstOrNull()?.let { bucketTitles[bucket] = it.bucketName }
-            val focus = focusAfterLoad(page, previousFocus, previousIndex)
+            loaded = page.value
+            nextCursor = page.value.lastOrNull()
+            reachedEnd = page.value.isEmpty() || page.value.size >= total.value
+            page.value.firstOrNull()?.let { bucketTitles[bucket] = it.bucketName }
+            val focus = focusAfterLoad(page.value, previousFocus, previousIndex)
             restoredFocusUri = null
             restoredLoadedCount = 0
             savedStateHandle[loadedKey(bucket)] = loaded.size
             if (focus != null) savedStateHandle[focusKey(bucket)] = focus
             _state.update {
                 it.copy(
-                    groups = DateGroups.group(page, request.sort, clock),
-                    total = total,
+                    groups = DateGroups.group(page.value, request.sort, clock),
+                    total = total.value,
                     loading = false,
                     loadingMore = false,
+                    unavailable = false,
                     focusUri = focus,
                     title = bucketTitles[bucket] ?: bucket,
                 )
@@ -174,27 +191,31 @@ class AlbumContentsViewModel @Inject constructor(
     fun loadMore() {
         val bucket = bucketId ?: return
         val snapshot = _state.value
-        if (refreshing || snapshot.loading || snapshot.loadingMore) return
+        if (refreshing || snapshot.loading || snapshot.loadingMore || reachedEnd) return
         val offset = snapshot.groups.sumOf { it.items.size }
-        if (offset == 0 || offset >= snapshot.total) return
+        if (offset == 0) return
+        val cursor = nextCursor ?: return
 
         val requestGeneration = generation.get()
         val request = query.copy(bucketId = bucket)
         _state.update { it.copy(loadingMore = true) }
         loadMoreJob = viewModelScope.launch(loadDispatcher) {
-            val next = repository.page(request, offset, PAGE_SIZE)
-            if (requestGeneration != generation.get() || loaded.size != offset) {
+            val next = repository.pageAfter(request, cursor, PAGE_SIZE)
+            if (requestGeneration != generation.get() || loaded.size != offset || next !is MediaResult.Found) {
                 if (requestGeneration == generation.get()) {
-                    _state.update { it.copy(loadingMore = false) }
+                    publishMediaFailure(requestGeneration)
                 }
                 return@launch
             }
-            if (next.isEmpty()) {
+            if (next.value.isEmpty()) {
+                reachedEnd = true
                 _state.update { it.copy(total = loaded.size, loadingMore = false) }
                 return@launch
             }
 
-            val merged = (loaded + next).distinctBy { it.uri }
+            val merged = (loaded + next.value).distinctBy { it.uri }
+            nextCursor = next.value.lastOrNull() ?: nextCursor
+            reachedEnd = next.value.size < PAGE_SIZE
             loaded = merged
             savedStateHandle[loadedKey(bucket)] = loaded.size
             _state.update {
@@ -204,6 +225,12 @@ class AlbumContentsViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    private fun publishMediaFailure(requestGeneration: Int) {
+        if (requestGeneration != generation.get()) return
+        refreshing = false
+        _state.update { it.copy(loading = false, loadingMore = false, unavailable = true) }
     }
 
     fun focus(uri: String) {

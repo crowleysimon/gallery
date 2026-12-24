@@ -33,6 +33,7 @@ import com.crowleysimon.gallery.ui.components.AppGrid
 import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.family.ui.components.Hint
 import com.crowleysimon.family.ui.components.HintBar
+import com.crowleysimon.gallery.ui.components.MediaUnavailableBanner
 import com.crowleysimon.gallery.ui.components.LoadingGrid
 import com.crowleysimon.family.ui.components.ScreenHeader
 import com.crowleysimon.family.ui.input.isInitialPress
@@ -46,6 +47,7 @@ data class AlbumContentsCallbacks(
     val onActions: (MediaItem) -> Unit,
     val onBack: () -> Unit,
     val onLoadMore: () -> Unit = {},
+    val onRetry: () -> Unit = {},
     val onSearch: () -> Unit = {},
 )
 
@@ -58,6 +60,7 @@ data class AlbumContentsCallbacks(
 fun AlbumContentsScreen(
     state: AlbumContentsUiState,
     callbacks: AlbumContentsCallbacks,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     controller: AppController? = null,
 ) {
@@ -131,6 +134,7 @@ fun AlbumContentsScreen(
             subtitle = pluralStringResource(R.plurals.photos_count, state.total, state.total),
         )
 
+        MediaUnavailableBanner(visible = state.unavailable, onRetry = onRetry)
         val contentModifier = Modifier
             .weight(1f)
             .fillMaxSize()
@@ -255,8 +259,10 @@ fun AlbumContentsRoute(
             onActions = onActions,
             onBack = onBack,
             onLoadMore = viewModel::loadMore,
+            onRetry = { viewModel.refresh() },
             onSearch = onSearch,
         ),
         controller = controller,
+        onRetry = viewModel::refresh,
     )
 }

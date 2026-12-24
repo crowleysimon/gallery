@@ -10,6 +10,7 @@ import com.crowleysimon.gallery.data.DeleteCoordinator
 import com.crowleysimon.gallery.data.DeleteResult
 import com.crowleysimon.gallery.data.FavoritesRepository
 import com.crowleysimon.gallery.data.MediaRepository
+import com.crowleysimon.gallery.data.MediaResult
 import com.crowleysimon.gallery.data.MessageStore
 import com.crowleysimon.gallery.data.SelectionController
 import com.crowleysimon.gallery.data.SettingsStore
@@ -38,6 +39,7 @@ data class PhotosUiState(
     val total: Int = 0,
     val loading: Boolean = true,
     val loadingMore: Boolean = false,
+    val unavailable: Boolean = false,
     val focusUri: String? = null,
     val partialAccess: Boolean = false,
     val columns: Int = SettingsStore.DEFAULT_GRID_COLUMNS,
@@ -88,6 +90,8 @@ class PhotosViewModel @Inject constructor(
     private var restoredLoadedCount: Int = savedStateHandle[KEY_LOADED_COUNT] ?: 0
     private var loadJob: Job? = null
     private var loadMoreJob: Job? = null
+    private var nextCursor: MediaItem? = null
+    private var reachedEnd = false
 
     init {
         observeSettings()
@@ -125,27 +129,38 @@ class PhotosViewModel @Inject constructor(
             val previousIndex = loaded.indexOfFirst { it.uri == previousFocus }
                 .takeIf { it >= 0 } ?: 0
 
-            val total = repository.count(request)
-            val page = repository.page(request, 0, windowSize)
+            val total = repository.countResult(request)
+            if (total !is MediaResult.Found) {
+                publishMediaFailure(requestGeneration)
+                return@launch
+            }
+            val page = repository.pageAfter(request, null, windowSize)
+            if (page !is MediaResult.Found) {
+                publishMediaFailure(requestGeneration)
+                return@launch
+            }
             if (requestGeneration != generation.get()) return@launch
 
-            loaded = page
-            val focus = focusAfterLoad(page, previousFocus, previousIndex)
+            loaded = page.value
+            nextCursor = page.value.lastOrNull()
+            reachedEnd = page.value.isEmpty() || page.value.size >= total.value
+            val focus = focusAfterLoad(page.value, previousFocus, previousIndex)
             restoredFocusUri = null
             restoredLoadedCount = 0
             savedStateHandle[KEY_LOADED_COUNT] = loaded.size
             if (focus != null) savedStateHandle[KEY_FOCUS_URI] = focus
             _state.update {
-                val valid = page.mapTo(HashSet()) { item -> item.uri }
+                val valid = page.value.mapTo(HashSet()) { item -> item.uri }
                 val pruned = it.selectedUris.filter { uri -> uri in valid }
                 val exitSelection = it.selectionMode &&
                     it.selectedUris.isNotEmpty() &&
                     pruned.isEmpty()
                 it.copy(
-                    groups = DateGroups.group(page, request.sort, clock),
-                    total = total,
+                    groups = DateGroups.group(page.value, request.sort, clock),
+                    total = total.value,
                     loading = false,
                     loadingMore = false,
+                    unavailable = false,
                     focusUri = focus,
                     selectionMode = if (exitSelection) false else it.selectionMode,
                     selectedUris = pruned,
@@ -157,29 +172,33 @@ class PhotosViewModel @Inject constructor(
 
     fun loadMore() {
         val snapshot = _state.value
-        if (refreshing || snapshot.loading || snapshot.loadingMore) return
+        if (refreshing || snapshot.loading || snapshot.loadingMore || reachedEnd) return
         val offset = snapshot.groups.sumOf { it.items.size }
-        if (offset == 0 || offset >= snapshot.total) return
+        if (offset == 0) return
+        val cursor = nextCursor ?: return
 
         val requestGeneration = generation.get()
         val request = query
         _state.update { it.copy(loadingMore = true) }
         loadMoreJob = viewModelScope.launch(loadDispatcher) {
-            val next = repository.page(request, offset, PAGE_SIZE)
-            if (requestGeneration != generation.get() || loaded.size != offset) {
+            val next = repository.pageAfter(request, cursor, PAGE_SIZE)
+            if (requestGeneration != generation.get() || loaded.size != offset || next !is MediaResult.Found) {
                 // A refresh owns the window now; only clear the append flag
                 // when no newer generation has taken over.
                 if (requestGeneration == generation.get()) {
-                    _state.update { it.copy(loadingMore = false) }
+                    publishMediaFailure(requestGeneration)
                 }
                 return@launch
             }
-            if (next.isEmpty()) {
+            if (next.value.isEmpty()) {
+                reachedEnd = true
                 _state.update { it.copy(total = loaded.size, loadingMore = false) }
                 return@launch
             }
 
-            val merged = (loaded + next).distinctBy { it.uri }
+            val merged = (loaded + next.value).distinctBy { it.uri }
+            nextCursor = next.value.lastOrNull() ?: nextCursor
+            reachedEnd = next.value.size < PAGE_SIZE
             loaded = merged
             savedStateHandle[KEY_LOADED_COUNT] = loaded.size
             _state.update {
@@ -188,6 +207,14 @@ class PhotosViewModel @Inject constructor(
                     loadingMore = false,
                 )
             }
+        }
+    }
+
+    private fun publishMediaFailure(requestGeneration: Int) {
+        if (requestGeneration != generation.get()) return
+        refreshing = false
+        _state.update {
+            it.copy(loading = false, loadingMore = false, unavailable = true)
         }
     }
 
