@@ -75,27 +75,43 @@ class FavoritesViewModel @Inject constructor(
     @Volatile
     private var currentFavorites: List<FavoriteEntity> = emptyList()
     private var loadJob: Job? = null
+    private var pendingWindow: List<FavoriteEntity> = emptyList()
+    private var pendingAccess: AccessState? = null
+    private var pendingMediaRevision = -1L
+    private var mediaRevision = 0L
     private var loadedEntries: List<FavoriteEntity> = emptyList()
     private val mediaCache = mutableMapOf<String, MediaItem>()
     private var restoredFocusUri: String? = savedStateHandle[KEY_FOCUS_URI]
 
     init {
-        observeFavorites()
+        // Capture an already-known grant before Favorites can request its first
+        // window; the access observer still handles subsequent grant changes.
         observeAccess()
+        observeFavorites()
         observeRepository()
         observeGridColumns()
         observeDeleteResults()
     }
 
     fun refresh() {
-        val requestGeneration = generation.incrementAndGet()
         val windowSize = maxOf(PAGE_SIZE, loadedEntries.size)
+        val pageEntries = currentFavorites.take(windowSize)
+        // Initial Favorites/access emissions can request the same window. Coalesce
+        // in-flight and completed windows, but never a provider/cache invalidation.
+        if (
+            !_state.value.unavailable &&
+            (loadJob?.isActive == true || loadedEntries == pageEntries) &&
+            pendingAccess == currentAccess && pendingWindow == pageEntries &&
+            pendingMediaRevision == mediaRevision
+        ) return
+        val requestGeneration = generation.incrementAndGet()
+        pendingWindow = pageEntries
+        pendingAccess = currentAccess
+        pendingMediaRevision = mediaRevision
         _state.update { it.copy(loading = it.groups.isEmpty(), loadingMore = false) }
         loadJob?.cancel()
 
         loadJob = viewModelScope.launch {
-            val entries = currentFavorites
-            val pageEntries = entries.take(windowSize)
             val access = currentAccess
             val result = resolve(pageEntries)
             when (result) {
@@ -164,7 +180,9 @@ class FavoritesViewModel @Inject constructor(
         if (unresolved.isEmpty()) {
             return MediaResult.Found(MediaItems(entries.mapNotNull { cached[it.uri] }))
         }
-        return when (val result = withContext(ioDispatcher) { repository.itemsResult(unresolved) }) {
+        return when (val result = withContext(ioDispatcher) {
+            repository.itemsResult(unresolved)
+        }) {
             is MediaResult.Found -> {
                 val resolved = cached + result.value.items.associateBy { it.uri }
                 MediaResult.Found(
@@ -261,6 +279,7 @@ class FavoritesViewModel @Inject constructor(
     private fun observeRepository() {
         viewModelScope.launch {
             repository.changes.collect {
+                mediaRevision++
                 invalidateMediaCache()
                 refresh()
             }

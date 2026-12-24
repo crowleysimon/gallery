@@ -22,7 +22,7 @@ object MediaStoreOrder {
     fun sql(sort: SortOrder): String = when (sort) {
         SortOrder.NEWEST -> "$TIMELINE_SECONDS DESC, $ID ASC"
         SortOrder.OLDEST -> "$TIMELINE_SECONDS ASC, $ID ASC"
-        SortOrder.NAME -> "LOWER($NAME) ASC, $TIMELINE_SECONDS DESC, $ID ASC"
+        SortOrder.NAME -> "$NAME COLLATE BINARY ASC, $TIMELINE_SECONDS DESC, $ID ASC"
     }
 
     /**
@@ -33,24 +33,30 @@ object MediaStoreOrder {
     fun after(sort: SortOrder, item: MediaItem, source: MediaType): Pair<String, Array<String>> {
         val id = item.id.toString()
         val timeline = item.timelineAtEpochSec.toString()
-        val name = item.name.lowercase()
+        val name = item.name
         val idAfter = when {
             // Independent collection IDs cannot be compared with one another.
             item.type.ordinal < source.ordinal -> "AND (1)"
             item.type.ordinal > source.ordinal -> "AND (0)"
-            else -> "AND ($ID > ?)"
+            // SQL expression affinity must not turn numeric cursor keys into
+            // text comparisons. ContentResolver bind arguments are strings.
+            else -> "AND (CAST($ID AS INTEGER) > CAST(? AS INTEGER))"
         }
         val idArgs = if (item.type == source) arrayOf(id) else emptyArray()
         return when (sort) {
             SortOrder.NEWEST ->
-                "($TIMELINE_SECONDS < ? OR ($TIMELINE_SECONDS = ? $idAfter))" to
+                "(CAST($TIMELINE_SECONDS AS INTEGER) < CAST(? AS INTEGER) " +
+                    "OR (CAST($TIMELINE_SECONDS AS INTEGER) = CAST(? AS INTEGER) $idAfter))" to
                     (arrayOf(timeline, timeline) + idArgs)
             SortOrder.OLDEST ->
-                "($TIMELINE_SECONDS > ? OR ($TIMELINE_SECONDS = ? $idAfter))" to
+                "(CAST($TIMELINE_SECONDS AS INTEGER) > CAST(? AS INTEGER) " +
+                    "OR (CAST($TIMELINE_SECONDS AS INTEGER) = CAST(? AS INTEGER) $idAfter))" to
                     (arrayOf(timeline, timeline) + idArgs)
             SortOrder.NAME ->
-                "(LOWER($NAME) > ? OR (LOWER($NAME) = ? AND $TIMELINE_SECONDS < ?) " +
-                    "OR (LOWER($NAME) = ? AND $TIMELINE_SECONDS = ? $idAfter))" to
+                "($NAME COLLATE BINARY > ? OR ($NAME COLLATE BINARY = ? " +
+                    "AND CAST($TIMELINE_SECONDS AS INTEGER) < CAST(? AS INTEGER)) " +
+                    "OR ($NAME COLLATE BINARY = ? " +
+                    "AND CAST($TIMELINE_SECONDS AS INTEGER) = CAST(? AS INTEGER) $idAfter))" to
                     (arrayOf(name, name, timeline, name, timeline) + idArgs)
         }
     }

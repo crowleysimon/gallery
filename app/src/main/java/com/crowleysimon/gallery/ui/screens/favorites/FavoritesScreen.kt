@@ -54,6 +54,7 @@ data class FavoritesCallbacks(
     val onSelectMore: () -> Unit,
     val onExit: () -> Unit,
     val onActions: (MediaItem) -> Unit,
+    val onLoadMore: () -> Unit = {},
     val onSearch: () -> Unit = {},
     val onEmptyActions: () -> Unit = {},
 )
@@ -270,6 +271,7 @@ fun FavoritesScreen(
                 onActivate = callbacks.onActivate,
                 onCall = callbacks.onCall,
                 onMore = { focusedItem?.let(callbacks.onActions) },
+                onLoadMore = callbacks.onLoadMore,
                 favoriteUris = state.favoriteUris,
                 testTag = "favorites-grid",
                 onUp = {
@@ -383,6 +385,7 @@ fun FavoritesRoute(
             onActions = onActions,
             onSearch = onSearch,
             onEmptyActions = onEmptyActions,
+            onLoadMore = viewModel::loadMore,
         ),
         controller = controller,
         onRetry = viewModel::refresh,

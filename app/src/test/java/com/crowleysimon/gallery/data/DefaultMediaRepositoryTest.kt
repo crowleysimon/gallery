@@ -68,8 +68,8 @@ class DefaultMediaRepositoryTest {
         val page = repository.page(LibraryQuery(sort = SortOrder.NAME), 0, 10)
 
         assertEquals(
-            "same lowercase name falls back to newest first, ignoring dates otherwise",
-            listOf(3L, 2L, 4L, 1L),
+            "raw names are ordered before timeline; identical names fall back to newest first",
+            listOf(3L, 1L, 2L, 4L),
             page.map { it.id },
         )
     }

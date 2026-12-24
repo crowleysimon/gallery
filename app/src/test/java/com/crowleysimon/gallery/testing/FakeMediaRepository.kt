@@ -48,6 +48,7 @@ class FakeMediaRepository(seed: List<MediaItem> = emptyList()) : MediaRepository
         else items.firstOrNull { it.uri == uri }?.let { MediaResult.Found(it) } ?: MediaResult.ConfirmedMissing
 
     override fun itemsResult(uris: Collection<String>): MediaResult<MediaItems> {
+        if (uris.isEmpty()) return MediaResult.Found(MediaItems(emptyList()))
         if (unavailable || uris.any { it in unavailableUris }) {
             return MediaResult.Unavailable(IllegalStateException("batch failed"))
         }

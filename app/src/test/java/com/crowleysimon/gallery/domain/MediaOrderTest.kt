@@ -26,14 +26,24 @@ class MediaOrderTest {
     }
 
     @Test
-    fun nameSortIsCaseInsensitiveAndFallsBackToDateDescending() {
+    fun nameSortUsesBinaryUtf8OrderingAndFallsBackToDateDescending() {
         val sorted = listOf(
+            item("éveget.jpg", taken = 1, added = 0, uri = "content://e"),
             item("Zebra", taken = 1, added = 0, uri = "content://z"),
             item("apple", taken = 1, added = 0, uri = "content://a"),
+            item("Éveget.jpg", taken = 1, added = 0, uri = "content://ec"),
+            item("Apple", taken = 1, added = 0, uri = "content://c"),
             item("Apple", taken = 2, added = 0, uri = "content://b"),
         ).sortedWith(MediaOrder.comparator(SortOrder.NAME))
 
-        assertEquals(listOf("Apple", "apple", "Zebra"), sorted.map { it.name })
+        assertEquals(
+            listOf("Apple", "Apple", "Zebra", "apple", "Éveget.jpg", "éveget.jpg"),
+            sorted.map { it.name },
+        )
+        assertEquals(
+            listOf("content://b", "content://c"),
+            sorted.take(2).map { it.uri },
+        )
     }
 
     @Test

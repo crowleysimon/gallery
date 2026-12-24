@@ -37,9 +37,9 @@ class MediaStoreOrderTest {
     }
 
     @Test
-    fun nameSortsByLowerNameThenNewestThenNumericId() {
+    fun nameSortsByRawUtf8NameThenNewestThenNumericId() {
         assertEquals(
-            "LOWER($name) ASC, $timeline DESC, $id ASC",
+            "$name COLLATE BINARY ASC, $timeline DESC, $id ASC",
             MediaStoreOrder.sql(SortOrder.NAME),
         )
     }
@@ -80,7 +80,7 @@ class MediaStoreOrderTest {
             assertEquals(if (sort == SortOrder.NAME) 5 else 2, laterTypeArgs.size)
 
             val (sameTypeSql, sameTypeArgs) = MediaStoreOrder.after(sort, cursor, MediaType.VIDEO)
-            assertTrue(sameTypeSql.contains("$id > ?"))
+            assertTrue(sameTypeSql.contains("CAST($id AS INTEGER) > CAST(? AS INTEGER)"))
             assertEquals(if (sort == SortOrder.NAME) 6 else 3, sameTypeArgs.size)
         }
     }

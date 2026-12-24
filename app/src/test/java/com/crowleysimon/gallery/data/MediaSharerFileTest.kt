@@ -3,11 +3,13 @@ package com.crowleysimon.gallery.data
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.core.content.FileProvider
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -18,8 +20,21 @@ import org.robolectric.annotation.Config
 class MediaSharerFileTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
+    @Before
+    fun resetProviderRootCache() {
+        // Robolectric recreates cacheDir for each sandbox. FileProvider's
+        // process-wide authority cache must not retain another sandbox's root.
+        FileProvider::class.java.getDeclaredField("sCache").apply {
+            isAccessible = true
+            @Suppress("UNCHECKED_CAST")
+            val roots = get(null) as HashMap<String, *>
+            synchronized(roots) { roots.clear() }
+        }
+    }
+
     @Test
     fun inboundImageAndVideoFilesBecomeReadableProviderGrants() {
+        val authority = "${context.packageName}.gallery-share"
         // The merged app manifest registers the real GalleryFileProvider for Robolectric.
         val image = File(context.cacheDir, "in/photo.jpg").apply {
             parentFile?.mkdirs(); writeText("image")

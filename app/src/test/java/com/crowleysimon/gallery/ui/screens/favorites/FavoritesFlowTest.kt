@@ -542,6 +542,42 @@ class FavoritesFlowTest {
         }
 
     @Test
+    fun mediaChangeDuringEquivalentUncachedWindowStillRevalidates() = runTest(main.testDispatcher) {
+        val original = galleryItem(0, name = "old-name.jpg")
+        val updated = galleryItem(0, name = "updated-name.jpg")
+        val delegate = FakeMediaRepository(listOf(original))
+        val repository = GatedItemsRepository(delegate)
+        val io = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val favorites = FavoritesRepository(
+            FakeFavoriteDao(listOf(favorite(original.uri, "2026-10-20T10:00:00Z"))),
+            clock,
+        )
+        repository.blockItems()
+        val viewModel = newViewModel(
+            repository,
+            favorites,
+            AccessStateStore().apply { update(AccessState.Full) },
+            ioDispatcher = io,
+        )
+        try {
+            awaitUntil { repository.itemsInFlight }
+            delegate.remove(original.uri)
+            delegate.add(updated)
+            delegate.emitChange()
+            runCurrent()
+
+            repository.release()
+            awaitUntil { viewModel.state.value.loadedItems().singleOrNull()?.name == updated.name }
+
+            assertEquals("metadata change must bypass the old equivalent in-flight window", 2, delegate.batchRequests.size)
+            assertFalse(viewModel.state.value.unavailable)
+        } finally {
+            repository.release()
+            io.close()
+        }
+    }
+
+    @Test
     fun gridColumnsFollowSettings() = runTest(main.testDispatcher) {
         val item = galleryItem(0)
         val settings = newSettings()
