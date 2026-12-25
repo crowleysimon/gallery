@@ -1,9 +1,5 @@
 package com.crowleysimon.gallery.ui.screens.favorites
 
-import androidx.activity.ComponentActivity
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performScrollToIndex
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
@@ -20,7 +16,7 @@ import com.crowleysimon.gallery.testing.FakeMediaDeleter
 import com.crowleysimon.gallery.testing.FakeMediaRepository
 import com.crowleysimon.gallery.testing.MainDispatcherRule
 import com.crowleysimon.gallery.testing.galleryItem
-import com.crowleysimon.gallery.ui.theme.GalleryTheme
+import com.crowleysimon.gallery.testing.robots.favorites.FavoritesPagingRobot
 import java.io.File
 import java.time.Clock
 import java.time.Instant
@@ -45,10 +41,10 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class FavoritesPagingScreenTest {
     private val main = MainDispatcherRule(UnconfinedTestDispatcher())
-    private val compose = createAndroidComposeRule<ComponentActivity>()
+    private val paging = FavoritesPagingRobot()
 
     @get:Rule
-    val rules: RuleChain = RuleChain.outerRule(main).around(compose)
+    val rules: RuleChain = RuleChain.outerRule(main).around(paging)
 
     @get:Rule
     val temp = TemporaryFolder()
@@ -78,26 +74,22 @@ class FavoritesPagingScreenTest {
             messageStore = MessageStore(),
             savedStateHandle = SavedStateHandle(),
         )
-        compose.setContent {
-            GalleryTheme {
-                FavoritesRoute(
-                    onActivate = {},
-                    onCall = {},
-                    onTabSelected = {},
-                    onSelectMore = {},
-                    onExit = {},
-                    onActions = {},
-                    viewModel = viewModel,
-                )
-            }
-        }
-        compose.waitUntil(timeoutMillis = 5_000) {
+        paging.showRoute(
+            onActivate = {},
+            onCall = {},
+            onTabSelected = {},
+            onSelectMore = {},
+            onExit = {},
+            onActions = {},
+            viewModel = viewModel,
+        )
+        paging.waitUntil(timeoutMillis = 5_000) {
             viewModel.state.value.groups.sumOf { it.items.size } == 200
         }
 
-        compose.onNodeWithTag("favorites-grid").performScrollToIndex(195)
+        paging.scrollToNextPageBoundary()
 
-        compose.waitUntil(timeoutMillis = 5_000) {
+        paging.waitUntil(timeoutMillis = 5_000) {
             viewModel.state.value.groups.sumOf { it.items.size } > 200
         }
         assertEquals(225, viewModel.state.value.groups.sumOf { it.items.size })

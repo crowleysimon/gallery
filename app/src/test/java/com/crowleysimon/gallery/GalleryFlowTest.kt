@@ -1,16 +1,16 @@
 package com.crowleysimon.gallery
 
-import android.view.KeyEvent
-import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import com.crowleysimon.gallery.data.AccessChecker
 import com.crowleysimon.gallery.data.DeleteResult
 import com.crowleysimon.gallery.testing.FlowAccess
 import com.crowleysimon.gallery.testing.FlowTestBase
+import com.crowleysimon.gallery.testing.robots.activity.AccessRobot
+import com.crowleysimon.gallery.testing.robots.activity.DetailsRobot
+import com.crowleysimon.gallery.testing.robots.activity.FavoritesRobot
+import com.crowleysimon.gallery.testing.robots.activity.GalleryGridRobot
+import com.crowleysimon.gallery.testing.robots.activity.MediaActionsRobot
+import com.crowleysimon.gallery.testing.robots.activity.SearchRobot
+import com.crowleysimon.gallery.testing.robots.activity.SelectionRobot
+import com.crowleysimon.gallery.testing.robots.activity.ViewerRobot
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import org.junit.Assert.assertEquals
@@ -46,128 +46,134 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class GalleryFlowTest : FlowTestBase() {
+    private val grid by lazy { GalleryGridRobot(composeRule, this) }
+    private val viewer by lazy { ViewerRobot(composeRule, this) }
+    private val search by lazy { SearchRobot(composeRule, this) }
+    private val favorites by lazy { FavoritesRobot(composeRule, this) }
+    private val actions by lazy { MediaActionsRobot(composeRule, this) }
+    private val selection by lazy { SelectionRobot(composeRule, this) }
+    private val details by lazy { DetailsRobot(composeRule, this) }
 
     // ------------------------------------------------------------ browse/viewer
 
     @Test
     fun browseOpensTheViewerRightPagesToTheNextItemAndBackReturnsToTheGrid() {
-        awaitCount(8)
+        grid.awaitItems(8)
 
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText("alpaca.jpg")
+        grid.openFocusedItem()
+        viewer.awaitItem("alpaca.jpg")
 
-        key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        awaitText("banana.jpg")
-        awaitNoText("alpaca.jpg")
+        viewer.pageRight()
+        viewer.awaitItem("banana.jpg")
+        viewer.awaitItemGone("alpaca.jpg")
 
-        pressBack()
-        awaitCount(8)
+        viewer.close()
+        grid.awaitItems(8)
         // The grid renders names as content descriptions, not Text; assert the
         // tile is actually back rather than waiting for a name that was never
         // "text" on either screen.
-        composeRule.onNodeWithContentDescription("banana.jpg").assertExists()
+        grid.assertThumbnailPresent("banana.jpg")
     }
 
     // ------------------------------------------------------------------ search
 
     @Test
     fun hashSearchOpensTheTypedNameInTheViewer() {
-        awaitCount(8)
+        grid.awaitItems(8)
 
-        key(KeyEvent.KEYCODE_POUND)
+        grid.openSearch()
         // "Query" is the search field's label; no other screen renders it.
-        awaitText("Query")
+        search.awaitOpen()
 
-        typeText("unicorn")
+        search.typeUsingHardwareKeyboard("unicorn")
         // The result row carries the production number prefix.
-        awaitText("1 unicorn.jpg")
+        search.awaitSingleResult("unicorn.jpg")
 
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        search.openFirstResult()
 
-        awaitText("unicorn.jpg")
-        awaitNoText("1 unicorn.jpg")
+        viewer.awaitItem("unicorn.jpg")
+        search.awaitResultGone("1 unicorn.jpg")
     }
 
     @Test
     fun hashInTheViewerOpensSearchInsteadOfRotating() {
-        awaitCount(8)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText("alpaca.jpg")
+        grid.awaitItems(8)
+        grid.openFocusedItem()
+        viewer.awaitItem("alpaca.jpg")
 
         // `#` is Search on every Gallery screen, including the viewer. Without
         // that, it rotates the photo and no search screen (with its "Query"
         // field) ever appears.
-        key(KeyEvent.KEYCODE_POUND)
-        awaitText("Query")
+        viewer.openSearch()
+        search.awaitOpen()
     }
 
     @Test
     fun searchFromTheViewerReturnsToTheCurrentPhoto() {
-        awaitCount(8)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText("alpaca.jpg")
-        key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        awaitText("banana.jpg")
+        grid.awaitItems(8)
+        grid.openFocusedItem()
+        viewer.awaitItem("alpaca.jpg")
+        viewer.pageRight()
+        viewer.awaitItem("banana.jpg")
 
-        key(KeyEvent.KEYCODE_POUND)
-        awaitText("Query")
-        pressBack()
+        viewer.openSearch()
+        search.awaitOpen()
+        search.close()
 
         // Search sits above a viewer pinned to the item the user was actually
         // looking at, not the one this route originally opened.
-        awaitText("banana.jpg")
-        awaitNoText("alpaca.jpg")
+        viewer.awaitItem("banana.jpg")
+        viewer.awaitItemGone("alpaca.jpg")
     }
 
     // --------------------------------------------------------------- favorites
 
     @Test
     fun favoriteFromActionsAppearsOnTheFavoritesTabAndOpensThere() {
-        awaitCount(8)
+        grid.awaitItems(8)
 
         // `*` on the grid is Actions; "2 Favorite" is a row only that route renders.
-        key(KeyEvent.KEYCODE_STAR)
-        awaitText("2 Favorite")
-        key(KeyEvent.KEYCODE_2)
+        grid.openActions()
+        actions.awaitOption("2 Favorite")
+        actions.favoriteFocusedItem()
 
-        awaitCount(8)
-        openFavoritesTab()
+        grid.awaitItems(8)
+        // Tab strip, then Photos -> Albums -> Favorites. Both Rights are real keys.
+        favorites.openFromGrid()
 
         // Favorites renders "1 item"; Photos renders "8 items", so this wait
         // cannot be satisfied before the tab actually switched.
-        awaitCount(1)
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText("alpaca.jpg")
+        favorites.awaitItems(1)
+        favorites.openFirstItem()
+        viewer.awaitItem("alpaca.jpg")
     }
 
     @Test
     fun fullAccessPrunesADanglingFavoriteOnlyWhenTheBatchIsVerifiable() {
-        awaitCount(8)
+        grid.awaitItems(8)
         seedFavorite(itemUri(0))
         seedFavorite(DANGLING_URI)
 
-        openFavoritesTab()
+        favorites.openFromGrid()
 
         // One resolvable row makes the batch verifiable; the dangling row is
         // pruned while the real favorite stays.
-        awaitCount(1)
-        composeRule.waitUntil(5_000) { favoriteCount() == 1 }
+        favorites.awaitItems(1)
+        favorites.awaitStoredCount(1, ::favoriteCount)
         assertTrue(kotlinx.coroutines.runBlocking { favoriteDao.contains(itemUri(0)) })
     }
 
     @Test
     fun fullAccessPrunesAConfirmedMissingOnlyFavoriteBatch() {
-        awaitCount(8)
+        grid.awaitItems(8)
         seedFavorite(DANGLING_URI)
 
-        openFavoritesTab()
+        favorites.openFromGrid()
 
         // A typed, empty-but-successful lookup confirms this exact URI is
         // dangling. This differs from Unavailable, which retains the row.
-        awaitText(str(R.string.favorites_empty))
-        composeRule.waitUntil(5_000) { favoriteCount() == 0 }
+        favorites.awaitEmpty(str(R.string.favorites_empty))
+        favorites.awaitStoredCount(0, ::favoriteCount)
         assertEquals(0, favoriteCount())
     }
 
@@ -175,31 +181,35 @@ class GalleryFlowTest : FlowTestBase() {
 
     @Test
     fun deniedDeleteKeepsTheSelectedItem() {
-        awaitCount(8)
-        enterSelectionOnFirstItem()
+        grid.awaitItems(8)
+        grid.openActions()
+        actions.awaitOption("2 Favorite")
+        selection.enterFromSingleItemActions()
+        selection.awaitSelected(1)
 
-        openSelectionDelete()
-        awaitDeleteConsentLaunched()
+        selection.requestDeleteWithPointer()
         respondToDeleteConsent(approved = false)
 
-        awaitText(str(R.string.delete_denied))
-        awaitContains("1 selected")
+        selection.awaitMessage(str(R.string.delete_denied))
+        selection.awaitSelected(1)
 
-        pressBack()
-        awaitCount(8)
+        selection.close()
+        grid.awaitItems(8)
     }
 
     @Test
     fun approvedDeleteRemovesTheItemAndRefreshesTheGrid() {
-        awaitCount(8)
+        grid.awaitItems(8)
         // Subscribe before the request: the coordinators result flow is where
         // "approved" must be proved, not the fake source's change emission.
         val deleteResults = recordDeleteResults()
         val deleted = itemUri(0)
-        enterSelectionOnFirstItem()
+        grid.openActions()
+        actions.awaitOption("2 Favorite")
+        selection.enterFromSingleItemActions()
+        selection.awaitSelected(1)
 
-        openSelectionDelete()
-        awaitDeleteConsentLaunched()
+        selection.requestDeleteWithPointer()
 
         assertEquals(listOf(deleted), mediaDeleter.requests.last())
         assertEquals(listOf(deleted), deleteCoordinator.pendingUrisForTest())
@@ -208,8 +218,8 @@ class GalleryFlowTest : FlowTestBase() {
         mediaSource.remove(deleted)
         respondToDeleteConsent(approved = true)
 
-        composeRule.waitUntil(5_000) {
-            deleteResults.any { it is DeleteResult.Deleted && deleted in it.uris }
+        actions.awaitResult(deleteResults) {
+            it is DeleteResult.Deleted && deleted in it.uris
         }
         val approved = deleteResults.filterIsInstance<DeleteResult.Deleted>()
         assertEquals(1, approved.size)
@@ -220,172 +230,123 @@ class GalleryFlowTest : FlowTestBase() {
         )
         assertNull(deleteCoordinator.pendingUrisForTest())
 
-        awaitCount(7)
+        grid.awaitItems(7)
 
         // Focus moved to the next item, which opens in the viewer.
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText("banana.jpg")
-        awaitNoText("alpaca.jpg")
+        grid.openFocusedItem()
+        viewer.awaitItem("banana.jpg")
+        viewer.awaitItemGone("alpaca.jpg")
     }
 
     // ---------------------------------------------------------- process death
 
     @Test
     fun aPushedViewerSurvivesRecreation() {
-        awaitCount(8)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText("alpaca.jpg")
+        grid.awaitItems(8)
+        grid.openFocusedItem()
+        viewer.awaitItem("alpaca.jpg")
 
-        recreate()
+        viewer.recreate()
 
-        awaitText("alpaca.jpg")
-        pressBack()
-        awaitCount(8)
+        viewer.awaitItem("alpaca.jpg")
+        viewer.close()
+        grid.awaitItems(8)
     }
 
     @Test
     fun aRecreatedViewerRestoresTheCurrentItemNotTheOpenedItem() {
-        awaitCount(8)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText("alpaca.jpg")
-        key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        awaitText("banana.jpg")
-        awaitNoText("alpaca.jpg")
+        grid.awaitItems(8)
+        grid.openFocusedItem()
+        viewer.awaitItem("alpaca.jpg")
+        viewer.pageRight()
+        viewer.awaitItem("banana.jpg")
+        viewer.awaitItemGone("alpaca.jpg")
 
-        recreate()
+        viewer.recreate()
 
         // The route's original screen still names alpaca; the saveable current
         // item must win so recreation lands on banana.
-        awaitText("banana.jpg")
-        awaitNoText("alpaca.jpg")
+        viewer.awaitItem("banana.jpg")
+        viewer.awaitItemGone("alpaca.jpg")
     }
 
     @Test
     fun aPushedActionsRouteSurvivesRecreation() {
-        awaitCount(8)
-        key(KeyEvent.KEYCODE_STAR)
-        awaitText("2 Favorite")
+        grid.awaitItems(8)
+        grid.openActions()
+        actions.awaitOption("2 Favorite")
 
-        recreate()
+        actions.recreate()
 
-        awaitText("2 Favorite")
-        pressBack()
-        awaitCount(8)
+        actions.awaitOption("2 Favorite")
+        actions.dismiss()
+        grid.awaitItems(8)
     }
 
     @Test
     fun aPushedDetailsRouteSurvivesRecreation() {
-        awaitCount(8)
-        key(KeyEvent.KEYCODE_STAR)
-        awaitText("2 Favorite")
+        grid.awaitItems(8)
+        grid.openActions()
+        actions.awaitOption("2 Favorite")
         // Row 5 of a single image's menu is Details.
-        key(KeyEvent.KEYCODE_5)
+        actions.openDetailsFromGrid()
         // "Dimensions" is a Details row label; the viewer/grid never render it.
-        awaitText("Dimensions")
+        details.awaitOpen()
 
-        recreate()
+        details.recreate()
 
-        awaitText("Dimensions")
-        pressBack()
-        awaitCount(8)
+        details.awaitOpen()
+        details.close()
+        grid.awaitItems(8)
     }
 
     // ---------------------------------------------------------------- key hold
 
     @Test
     fun aHeldOkOnALoadedViewerTogglesChromeOnce() {
-        awaitCount(8)
+        grid.awaitItems(8)
         // A settled press gets us onto the stationary, fully loaded viewer.
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText("alpaca.jpg")
+        grid.openFocusedItem()
+        viewer.awaitItem("alpaca.jpg")
 
         // One frame: DOWN(0), DOWN(1), UP(1). With the initial-press guard the
         // first OK hides the chrome (header + hint bar) and the repeat is
         // swallowed. Without the guard the second toggle shows it again.
-        burst(KeyEvent.KEYCODE_DPAD_CENTER, repeats = 1)
+        viewer.burstToggleChrome(repeats = 1)
 
-        awaitNoText("alpaca.jpg")
-        awaitNoText(str(R.string.viewer_hint_item))
+        viewer.awaitItemGone("alpaca.jpg")
+        viewer.awaitHintGone(str(R.string.viewer_hint_item))
     }
 
     @Test
     fun aHeldCallOnALoadedViewerStartsTheSlideshowOnce() {
-        awaitCount(8)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText("alpaca.jpg")
+        grid.awaitItems(8)
+        grid.openFocusedItem()
+        viewer.awaitItem("alpaca.jpg")
 
         // With the guard the initial Call starts the show and the repeat is
         // swallowed. Without it the second Call stops the show, and the
         // non-slideshow transport advertises Slideshow instead of Next.
-        burst(KeyEvent.KEYCODE_CALL, repeats = 1)
+        viewer.burstStartSlideshow(repeats = 1)
 
-        awaitText(str(R.string.viewer_hint_next))
-        composeRule.waitUntilAtLeastOneExists(
-            hasText(str(R.string.viewer_hint_stop)),
-            5_000,
-        )
-        awaitNoText(str(R.string.viewer_hint_slideshow))
+        viewer.awaitHint(str(R.string.viewer_hint_next))
+        viewer.awaitStopHint(str(R.string.viewer_hint_stop))
+        viewer.awaitHintGone(str(R.string.viewer_hint_slideshow))
     }
 
     @Test
     fun heldDirectionRepeatsThroughTheGrid() {
-        awaitCount(8)
+        grid.awaitItems(8)
 
         // One initial press plus one repeat is two Down moves from index 0 on a
         // three-column grid: alpaca -> dolphin -> giraffe. A guarded direction
         // would stop at dolphin; Right/Left wrap inside the row, so Down is the
         // honest probe of repeated navigation.
-        held(KeyEvent.KEYCODE_DPAD_DOWN, repeats = 1)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        grid.repeatDown(repeats = 1)
+        grid.openFocusedItem()
 
-        awaitText("giraffe.jpg")
-        awaitNoText("alpaca.jpg")
-    }
-
-    // ------------------------------------------------------------------ helpers
-
-    /**
-     * Types through the real Activity path. Hardware letter keys reach the
-     * focused `OutlinedTextField`; digits would be consumed by the field's own
-     * literal-digit handler, which is a separate production rule.
-     */
-    private fun typeText(text: String) {
-        text.forEach { character ->
-            val keyCode = when (character) {
-                in 'a'..'z' -> KeyEvent.KEYCODE_A + (character - 'a')
-                else -> error("only lower-case letters are used by this test: $character")
-            }
-            key(keyCode)
-        }
-    }
-
-    private fun openFavoritesTab() {
-        // Grid -> tab strip, then Photos -> Albums -> Favorites. The entry
-        // focus after a tab switch is the strip, so both Rights land.
-        key(KeyEvent.KEYCODE_DPAD_UP)
-        key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        key(KeyEvent.KEYCODE_DPAD_RIGHT)
-    }
-
-    private fun enterSelectionOnFirstItem() {
-        key(KeyEvent.KEYCODE_STAR)
-        awaitText("2 Favorite")
-        // Row 6 of a single image's menu is Select.
-        key(KeyEvent.KEYCODE_6)
-        awaitContains("1 selected")
-    }
-
-    private fun openSelectionDelete() {
-        // Call opens the selection actions dialog; Delete is its second row.
-        key(KeyEvent.KEYCODE_CALL)
-        composeRule.waitUntilAtLeastOneExists(hasText("2 Delete"), 5_000)
-        composeRule.onNodeWithText("2 Delete").performClick()
-        composeRule.waitForIdle()
-    }
-
-    private fun recreate() {
-        composeRule.activityRule.scenario.recreate()
-        composeRule.waitForIdle()
+        viewer.awaitItem("giraffe.jpg")
+        viewer.awaitItemGone("alpaca.jpg")
     }
 
     private companion object {
@@ -402,47 +363,39 @@ class GalleryFlowTest : FlowTestBase() {
 @RunWith(RobolectricTestRunner::class)
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class GalleryPartialAccessFlowTest : FlowTestBase(FlowAccess.Partial) {
+    private val grid by lazy { GalleryGridRobot(composeRule, this) }
+    private val favorites by lazy { FavoritesRobot(composeRule, this) }
+    private val access by lazy { AccessRobot(composeRule, this) }
 
     @Test
     fun thePartialBannerAppearsAndOkRequestsMoreAccess() {
         // This text is rendered only while the app holds selected-only access.
-        awaitText(str(R.string.root_partial_banner))
+        access.awaitPartialBanner(str(R.string.root_partial_banner))
         assertEquals(com.crowleysimon.gallery.data.AccessState.Partial, currentAccess())
 
         // Grid -> banner. The grid's "# Search" hint disappears once the banner
         // takes focus, confirming the move before OK.
-        key(KeyEvent.KEYCODE_DPAD_UP)
-        awaitNoText(str(R.string.title_search))
-        composeRule.onNodeWithTag("partial-banner").assertIsFocused()
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        access.focusPartialBanner(str(R.string.title_search))
+        access.assertPartialBannerFocused()
+        access.requestMoreAccess()
 
-        composeRule.waitUntil(5_000) {
-            lastRequestedPermissions().toSet() == AccessChecker.permissions.toSet()
-        }
+        access.awaitFullAccessRequest()
     }
 
     @Test
     fun partialAccessKeepsADanglingFavoriteThatFullAccessWouldPrune() {
-        awaitText(str(R.string.root_partial_banner))
+        access.awaitPartialBanner(str(R.string.root_partial_banner))
         val kept = itemUri(0)
         seedFavorite(kept, addedAtEpochSec = 1_792_490_400L)
         seedFavorite(DANGLING_URI, addedAtEpochSec = 1_792_486_800L)
 
-        openFavoritesTab()
+        // Grid -> banner -> strip; then Photos -> Albums -> Favorites.
+        favorites.openFromGrid(partialAccess = true)
 
         // The resolvable row is listed; the missing one stays in Room because
         // under partial access a missing URI may simply be unselected.
-        awaitCount(1)
+        favorites.awaitItems(1)
         assertEquals(2, favoriteCount())
-    }
-
-    private fun openFavoritesTab() {
-        // Grid -> banner -> strip under partial access, then Photos -> Albums
-        // -> Favorites. The entry focus after a tab switch is the strip.
-        key(KeyEvent.KEYCODE_DPAD_UP)
-        key(KeyEvent.KEYCODE_DPAD_UP)
-        key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        key(KeyEvent.KEYCODE_DPAD_RIGHT)
     }
 
     private companion object {
@@ -458,16 +411,18 @@ class GalleryPartialAccessFlowTest : FlowTestBase(FlowAccess.Partial) {
 @RunWith(RobolectricTestRunner::class)
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class GalleryDeniedAccessFlowTest : FlowTestBase(FlowAccess.Denied) {
+    private val grid by lazy { GalleryGridRobot(composeRule, this) }
+    private val access by lazy { AccessRobot(composeRule, this) }
 
     @Test
     fun deniedThenGrantedReachesTheGrid() {
         // The recovery copy, not the first-run onboarding copy.
-        awaitText(str(R.string.permission_denied_title))
+        access.awaitDeniedTitle(str(R.string.permission_denied_title))
         assertEquals(com.crowleysimon.gallery.data.AccessState.Denied, currentAccess())
 
         grantFullAccess()
 
-        awaitCount(8)
-        awaitNoText(str(R.string.permission_denied_title))
+        grid.awaitItems(8)
+        access.awaitDeniedTitleGone(str(R.string.permission_denied_title))
     }
 }

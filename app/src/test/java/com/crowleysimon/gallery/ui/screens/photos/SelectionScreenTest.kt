@@ -1,25 +1,14 @@
 package com.crowleysimon.gallery.ui.screens.photos
 
-import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.gallery.domain.GalleryGroup
 import com.crowleysimon.gallery.domain.MediaItem
 import com.crowleysimon.gallery.testing.galleryItem
+import com.crowleysimon.gallery.testing.robots.ComponentActivityHarness
+import com.crowleysimon.gallery.testing.robots.photos.SelectionScreenRobot
 import com.crowleysimon.gallery.ui.nav.AppController
 import com.crowleysimon.gallery.ui.nav.HardwareKey
 import com.crowleysimon.gallery.ui.nav.Navigator
@@ -37,7 +26,8 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class SelectionScreenTest {
     @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val composeRule = ComponentActivityHarness()
+    private val screen = SelectionScreenRobot(composeRule)
 
     private val items: List<MediaItem> = (0 until 6).map { galleryItem(it) }
     private var state by mutableStateOf(selectionState(selected = listOf(0, 2)))
@@ -61,7 +51,7 @@ class SelectionScreenTest {
     )
 
     private fun setScreen(controller: AppController? = null) {
-        composeRule.setContent {
+        screen.setContent {
             GalleryTheme {
                 PhotosScreen(
                     state = state,
@@ -103,121 +93,114 @@ class SelectionScreenTest {
                 )
             }
         }
-        composeRule.waitForIdle()
+        screen.waitForIdle()
     }
 
     @Test
     fun theHeaderAndTilesShowTheSelection() {
         setScreen()
 
-        composeRule.onNodeWithText("2 selected", substring = true).assertIsDisplayed()
-        composeRule.onAllNodesWithTag("tile-selected", useUnmergedTree = true)
-            .assertCountEquals(2)
-        composeRule.onNodeWithContentDescription(items[1].name).assertExists()
+        screen.assertSelectionCountDisplayed(2)
+        screen.assertSelectedTileCount(2)
+        screen.assertPhotoExists(items[1].name)
     }
 
     @Test
     fun selectionHintsReplaceTheNormalGridHints() {
         setScreen()
 
-        composeRule.onNodeWithTag("hint-Call").assertExists()
-        composeRule.onNodeWithTag("hint-*").assertExists()
-        composeRule.onNodeWithTag("hint-#").assertExists()
-        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-Back").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-▲").assertDoesNotExist()
+        screen.assertHintExists("Call")
+        screen.assertHintExists("*")
+        screen.assertHintExists("#")
+        screen.assertHintAbsent("OK")
+        screen.assertHintAbsent("Back")
+        screen.assertHintAbsent("▲")
     }
 
     @Test
     fun okTogglesTheFocusedItemAndUpStaysInTheGrid() {
         setScreen()
-        composeRule.onNodeWithTag("photo-grid").assertIsFocused()
+        screen.assertGridFocused()
 
-        composeRule.onNodeWithTag("photo-grid").performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.runOnIdle { assertEquals(listOf(items[0].uri), toggled) }
+        screen.pressGridKey(Key.DirectionCenter)
+        screen.runOnIdle { assertEquals(listOf(items[0].uri), toggled) }
 
-        composeRule.onNodeWithTag("photo-grid").performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onNodeWithTag("photo-grid").assertIsFocused()
-        composeRule.onNodeWithTag("tab-strip").assertIsDisplayed()
+        screen.pressGridKey(Key.DirectionUp)
+        screen.assertGridFocused()
+        screen.assertTabsDisplayed()
     }
 
     @Test
     fun callOpensTheSelectionActionsAndShareAndDeleteRunWithEverySelectedUri() {
         setScreen()
 
-        composeRule.onNodeWithTag("photo-grid").performKeyInput { pressKey(Key.Call) }
-        composeRule.onNodeWithTag("selection-dialog").assertIsFocused()
-        composeRule.onNodeWithText("1 Share").assertIsDisplayed()
-        composeRule.onNodeWithText("2 Delete").assertIsDisplayed()
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        screen.pressGridKey(Key.Call)
+        screen.assertSelectionDialogFocused()
+        screen.assertTextDisplayed("1 Share")
+        screen.assertTextDisplayed("2 Delete")
+        screen.assertHintBarAbsent()
 
-        composeRule.onNodeWithTag("selection-dialog").performKeyInput { pressKey(Key.One) }
-        composeRule.waitForIdle()
+        screen.pressSelectionDialogKey(Key.One)
+        screen.waitForIdle()
 
         assertEquals(listOf(state.selectedUris), shared)
-        composeRule.onNodeWithTag("selection-dialog").assertDoesNotExist()
-        composeRule.onNodeWithTag("photo-grid").assertIsFocused()
+        screen.assertSelectionDialogAbsent()
+        screen.assertGridFocused()
 
-        composeRule.onNodeWithTag("photo-grid").performKeyInput { pressKey(Key.Call) }
-        composeRule.onNodeWithTag("selection-dialog").performKeyInput { pressKey(Key.Two) }
-        composeRule.waitForIdle()
+        screen.pressGridKey(Key.Call)
+        screen.pressSelectionDialogKey(Key.Two)
+        screen.waitForIdle()
 
         assertEquals(listOf(state.selectedUris), deleted)
-        composeRule.onNodeWithTag("selection-dialog").assertDoesNotExist()
+        screen.assertSelectionDialogAbsent()
     }
 
     @Test
     fun starOpensSelectAllClearAndDone() {
         setScreen()
 
-        composeRule.onNodeWithTag("photo-grid").performKeyInput { pressKey(Key.Multiply) }
-        composeRule.onNodeWithText("1 Select all").assertIsDisplayed()
-        composeRule.onNodeWithText("2 Clear selection").assertIsDisplayed()
-        composeRule.onNodeWithText("3 Done").assertIsDisplayed()
+        screen.pressGridKey(Key.Multiply)
+        screen.assertTextDisplayed("1 Select all")
+        screen.assertTextDisplayed("2 Clear selection")
+        screen.assertTextDisplayed("3 Done")
 
-        composeRule.onNodeWithTag("selection-dialog").performKeyInput { pressKey(Key.One) }
-        composeRule.runOnIdle {
+        screen.pressSelectionDialogKey(Key.One)
+        screen.runOnIdle {
             assertEquals(1, selectAllCalls)
             assertEquals(items.size, state.selectedUris.size)
         }
 
-        composeRule.onNodeWithTag("photo-grid").performKeyInput { pressKey(Key.Multiply) }
-        composeRule.onNodeWithTag("selection-dialog").performKeyInput { pressKey(Key.Two) }
-        composeRule.runOnIdle {
+        screen.pressGridKey(Key.Multiply)
+        screen.pressSelectionDialogKey(Key.Two)
+        screen.runOnIdle {
             assertEquals(1, clearCalls)
             assertTrue(state.selectedUris.isEmpty())
         }
 
-        composeRule.onNodeWithTag("photo-grid").performKeyInput { pressKey(Key.Multiply) }
-        composeRule.onNodeWithTag("selection-dialog").performKeyInput { pressKey(Key.Three) }
-        composeRule.runOnIdle { assertEquals(1, doneCalls) }
+        screen.pressGridKey(Key.Multiply)
+        screen.pressSelectionDialogKey(Key.Three)
+        screen.runOnIdle { assertEquals(1, doneCalls) }
     }
 
     @Test
     fun backLeavesSelectionWithoutLeavingTheScreen() {
         setScreen()
 
-        composeRule.runOnUiThread {
-            composeRule.activity.onBackPressedDispatcher.onBackPressed()
-        }
-        composeRule.waitForIdle()
+        screen.pressScreenBack()
 
         assertEquals(1, doneCalls)
-        composeRule.onNodeWithTag("photo-grid").assertIsDisplayed()
+        screen.assertGridDisplayed()
     }
 
     @Test
     fun dialogBackDismissesOnlyTheDialog() {
         setScreen()
-        composeRule.onNodeWithTag("photo-grid").performKeyInput { pressKey(Key.Call) }
+        screen.pressGridKey(Key.Call)
 
-        composeRule.runOnUiThread {
-            composeRule.activity.onBackPressedDispatcher.onBackPressed()
-        }
-        composeRule.waitForIdle()
+        screen.pressScreenBack()
 
-        composeRule.onNodeWithTag("selection-dialog").assertDoesNotExist()
-        composeRule.onNodeWithTag("photo-grid").assertIsDisplayed()
+        screen.assertSelectionDialogAbsent()
+        screen.assertGridDisplayed()
         assertEquals(0, doneCalls)
         assertTrue(state.selectionMode)
     }
@@ -227,42 +210,36 @@ class SelectionScreenTest {
         val controller = AppController(Navigator())
         setScreen(controller)
 
-        composeRule.runOnIdle {
+        screen.runOnIdle {
             assertTrue(controller.handleKey(HardwareKey.Call))
         }
-        composeRule.onNodeWithText("1 Share").assertIsDisplayed()
-        composeRule.runOnUiThread {
-            composeRule.activity.onBackPressedDispatcher.onBackPressed()
-        }
-        composeRule.waitForIdle()
+        screen.assertTextDisplayed("1 Share")
+        screen.pressScreenBack()
 
-        composeRule.runOnIdle {
+        screen.runOnIdle {
             assertTrue(controller.handleKey(HardwareKey.Pound))
             assertEquals(1, searchCalls)
             assertTrue(controller.handleKey(HardwareKey.Star))
         }
-        composeRule.onNodeWithText("1 Select all").assertIsDisplayed()
+        screen.assertTextDisplayed("1 Select all")
 
-        composeRule.runOnUiThread {
-            composeRule.activity.onBackPressedDispatcher.onBackPressed()
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("selection-dialog").assertDoesNotExist()
+        screen.pressScreenBack()
+        screen.assertSelectionDialogAbsent()
     }
 
     @Test
     fun selectionMenuUsesInScreenOverlayAndCancelDismissesIt() {
         setScreen()
 
-        composeRule.onNodeWithTag("photo-grid").performKeyInput { pressKey(Key.Call) }
-        composeRule.onNodeWithTag("numbered-menu-cancel").assertIsDisplayed()
-        composeRule.onAllNodes(isDialog()).assertCountEquals(0)
+        screen.pressGridKey(Key.Call)
+        screen.assertCancelDisplayed()
+        screen.assertNativeDialogCount(0)
 
-        composeRule.onNodeWithTag("numbered-menu-cancel").performClick()
-        composeRule.waitForIdle()
+        screen.clickCancel()
+        screen.waitForIdle()
 
-        composeRule.onNodeWithTag("selection-dialog").assertDoesNotExist()
-        composeRule.onNodeWithTag("photo-grid").assertIsFocused()
+        screen.assertSelectionDialogAbsent()
+        screen.assertGridFocused()
         assertEquals(0, doneCalls)
         assertTrue(state.selectionMode)
     }

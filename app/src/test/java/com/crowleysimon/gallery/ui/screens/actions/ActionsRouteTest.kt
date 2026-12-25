@@ -1,19 +1,13 @@
 package com.crowleysimon.gallery.ui.screens.actions
 
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
-import androidx.activity.ComponentActivity
 import com.crowleysimon.gallery.data.FavoritesRepository
 import com.crowleysimon.gallery.data.SelectionController
 import com.crowleysimon.gallery.testing.FakeFavoriteDao
 import com.crowleysimon.gallery.testing.FakeMediaRepository
 import com.crowleysimon.gallery.testing.MainDispatcherRule
 import com.crowleysimon.gallery.testing.galleryItem
+import com.crowleysimon.gallery.testing.robots.actions.ActionsRobot
 import com.crowleysimon.gallery.ui.nav.ActionsSource
-import com.crowleysimon.gallery.ui.theme.GalleryTheme
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -33,7 +27,7 @@ class ActionsRouteTest {
     val main = MainDispatcherRule()
 
     @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val actions = ActionsRobot()
 
     private val clock = Clock.fixed(Instant.parse("2026-10-20T12:00:00Z"), ZoneOffset.UTC)
 
@@ -50,25 +44,21 @@ class ActionsRouteTest {
         var closed = 0
         var details = 0
 
-        composeRule.setContent {
-            GalleryTheme {
-                ActionsRoute(
-                    source = ActionsSource(listOf(item.uri)),
-                    onShare = {},
-                    onDelete = {},
-                    onDetails = { details++ },
-                    onClose = { closed++ },
-                    viewModel = viewModel,
-                )
-            }
-        }
-        composeRule.waitUntil(5_000L) {
+        actions.showRoute(
+            source = ActionsSource(listOf(item.uri)),
+            onShare = {},
+            onDelete = {},
+            onDetails = { details++ },
+            onClose = { closed++ },
+            viewModel = viewModel,
+        )
+        actions.waitUntil(5_000L) {
             main.testDispatcher.scheduler.advanceUntilIdle()
             viewModel.state.value.items.isNotEmpty()
         }
 
-        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Six) }
-        composeRule.waitUntil(5_000L) {
+        actions.pressShortcut(6)
+        actions.waitUntil(5_000L) {
             main.testDispatcher.scheduler.advanceUntilIdle()
             closed == 1
         }
@@ -92,34 +82,30 @@ class ActionsRouteTest {
         var sortFilter = 0
         var settings = 0
 
-        composeRule.setContent {
-            GalleryTheme {
-                ActionsRoute(
-                    source = ActionsSource(listOf(item.uri)),
-                    onShare = {},
-                    onDelete = {},
-                    onDetails = {},
-                    onSlideshow = { slideshows += it },
-                    onSortFilter = { sortFilter++ },
-                    onSettings = { settings++ },
-                    onClose = { closed++ },
-                    viewModel = viewModel,
-                )
-            }
-        }
-        composeRule.waitUntil(5_000L) {
+        actions.showRoute(
+            source = ActionsSource(listOf(item.uri)),
+            onShare = {},
+            onDelete = {},
+            onDetails = {},
+            onSlideshow = { slideshows += it },
+            onSortFilter = { sortFilter++ },
+            onSettings = { settings++ },
+            onClose = { closed++ },
+            viewModel = viewModel,
+        )
+        actions.waitUntil(5_000L) {
             main.testDispatcher.scheduler.advanceUntilIdle()
             viewModel.state.value.items.isNotEmpty()
         }
 
-        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.One) }
-        composeRule.runOnIdle { assertEquals(listOf(item.uri), slideshows) }
+        actions.pressShortcut(1)
+        actions.runOnIdle { assertEquals(listOf(item.uri), slideshows) }
 
-        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Seven) }
-        composeRule.runOnIdle { assertEquals(1, sortFilter) }
+        actions.pressShortcut(7)
+        actions.runOnIdle { assertEquals(1, sortFilter) }
 
-        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Eight) }
-        composeRule.runOnIdle {
+        actions.pressShortcut(8)
+        actions.runOnIdle {
             assertEquals(1, settings)
             assertEquals(0, closed)
         }
@@ -137,25 +123,21 @@ class ActionsRouteTest {
         var closed = 0
         var details = 0
 
-        composeRule.setContent {
-            GalleryTheme {
-                ActionsRoute(
-                    source = ActionsSource(listOf(item.uri)),
-                    onShare = {},
-                    onDelete = {},
-                    onDetails = { details++ },
-                    onClose = { closed++ },
-                    viewModel = viewModel,
-                )
-            }
-        }
-        composeRule.waitUntil(5_000L) {
+        actions.showRoute(
+            source = ActionsSource(listOf(item.uri)),
+            onShare = {},
+            onDelete = {},
+            onDetails = { details++ },
+            onClose = { closed++ },
+            viewModel = viewModel,
+        )
+        actions.waitUntil(5_000L) {
             main.testDispatcher.scheduler.advanceUntilIdle()
             viewModel.state.value.items.isNotEmpty()
         }
 
-        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Five) }
-        composeRule.runOnIdle { assertEquals(1, details) }
+        actions.pressShortcut(5)
+        actions.runOnIdle { assertEquals(1, details) }
 
         assertEquals(0, closed)
     }

@@ -1,11 +1,12 @@
 package com.crowleysimon.gallery
 
-import android.view.KeyEvent
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onNodeWithTag
 import com.crowleysimon.gallery.data.DeleteResult
 import com.crowleysimon.gallery.testing.FlowTestBase
 import com.crowleysimon.gallery.testing.FlowTestLibrary
+import com.crowleysimon.gallery.testing.robots.activity.FavoritesRobot
+import com.crowleysimon.gallery.testing.robots.activity.GalleryGridRobot
+import com.crowleysimon.gallery.testing.robots.activity.MediaActionsRobot
+import com.crowleysimon.gallery.testing.robots.activity.ViewerRobot
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import kotlinx.coroutines.runBlocking
@@ -28,163 +29,165 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class ViewerInteractionFlowTest : FlowTestBase() {
+    private val grid by lazy { GalleryGridRobot(composeRule, this) }
+    private val viewer by lazy { ViewerRobot(composeRule, this) }
+    private val favorites by lazy { FavoritesRobot(composeRule, this) }
+    private val actions by lazy { MediaActionsRobot(composeRule, this) }
 
     // -------------------------------------------------------------- zoom & pan
 
     @Test
     fun zoomInShowsPanAndFitHintsAndOkResetsToFit() {
-        awaitCount(8)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        grid.awaitItems(8)
+        grid.openFocusedItem()
         // Origin: Photos grid (never renders "alpaca.jpg" or "Zoom" hint).
-        awaitText("alpaca.jpg")
-        awaitText(str(R.string.viewer_hint_zoom))
+        viewer.awaitItem("alpaca.jpg")
+        viewer.awaitHint(str(R.string.viewer_hint_zoom))
 
         // Up on an unzoomed photo enters zoom mode.
-        key(KeyEvent.KEYCODE_DPAD_UP)
-        awaitText(str(R.string.viewer_hint_fit))
-        awaitText(str(R.string.viewer_hint_pan))
-        awaitNoText(str(R.string.viewer_hint_zoom))
+        viewer.zoomIn()
+        viewer.awaitHint(str(R.string.viewer_hint_fit))
+        viewer.awaitHint(str(R.string.viewer_hint_pan))
+        viewer.awaitHintGone(str(R.string.viewer_hint_zoom))
 
         // Panning stays on the same photo before reaching the edge.
-        key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        awaitText("alpaca.jpg")
-        awaitText(str(R.string.viewer_hint_fit))
+        viewer.panRight()
+        viewer.awaitItem("alpaca.jpg")
+        viewer.awaitHint(str(R.string.viewer_hint_fit))
 
         // OK while zoomed resets to fit instead of toggling chrome.
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText(str(R.string.viewer_hint_zoom))
-        awaitNoText(str(R.string.viewer_hint_fit))
-        awaitText("alpaca.jpg")
+        viewer.resetToFit()
+        viewer.awaitHint(str(R.string.viewer_hint_zoom))
+        viewer.awaitHintGone(str(R.string.viewer_hint_fit))
+        viewer.awaitItem("alpaca.jpg")
     }
 
     // ----------------------------------------------------- viewer actions menu
 
     @Test
     fun viewerActionsMenuRotatesFavoritesAndDismissesOnBackWithoutClosingViewer() {
-        awaitCount(8)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText("alpaca.jpg")
+        grid.awaitItems(8)
+        grid.openFocusedItem()
+        viewer.awaitItem("alpaca.jpg")
 
         // `*` opens the in-composition ViewerActionsMenu overlay.
-        key(KeyEvent.KEYCODE_STAR)
+        viewer.openActions()
         // Origin: Viewer (never renders "6 Rotate").
-        awaitText("6 Rotate")
-        awaitText("1 Favorite")
+        actions.awaitOption("6 Rotate")
+        actions.awaitOption("1 Favorite")
 
         // Back dismisses the actions overlay without leaving the viewer.
-        pressBack()
-        awaitNoText("6 Rotate")
-        awaitText("alpaca.jpg")
+        actions.dismiss()
+        actions.awaitOptionGone("6 Rotate")
+        viewer.awaitItem("alpaca.jpg")
 
         // Rotate via digit shortcut 6 closes the menu and keeps the photo open.
-        key(KeyEvent.KEYCODE_STAR)
-        awaitText("6 Rotate")
-        key(KeyEvent.KEYCODE_6)
-        awaitNoText("6 Rotate")
-        awaitText("alpaca.jpg")
+        viewer.openActions()
+        actions.awaitOption("6 Rotate")
+        actions.rotateViewer()
+        actions.awaitOptionGone("6 Rotate")
+        viewer.awaitItem("alpaca.jpg")
 
         // Favorite via digit shortcut 1 persists to Room and flips label on reopen.
-        key(KeyEvent.KEYCODE_STAR)
-        awaitText("1 Favorite")
-        key(KeyEvent.KEYCODE_1)
-        awaitNoText("1 Favorite")
-        composeRule.waitUntil(5_000) { favoriteCount() == 1 }
+        viewer.openActions()
+        actions.awaitOption("1 Favorite")
+        actions.toggleViewerFavorite()
+        actions.awaitOptionGone("1 Favorite")
+        favorites.awaitStoredCount(1, ::favoriteCount)
         assertTrue(runBlocking { favoriteDao.contains(itemUri(0)) })
 
-        key(KeyEvent.KEYCODE_STAR)
-        awaitText("1 Unfavorite")
-        key(KeyEvent.KEYCODE_1)
-        awaitNoText("1 Unfavorite")
-        composeRule.waitUntil(5_000) { favoriteCount() == 0 }
+        viewer.openActions()
+        actions.awaitOption("1 Unfavorite")
+        actions.toggleViewerFavorite()
+        actions.awaitOptionGone("1 Unfavorite")
+        favorites.awaitStoredCount(0, ::favoriteCount)
         assertFalse(runBlocking { favoriteDao.contains(itemUri(0)) })
     }
 
     @Test
     fun viewerActionsDeleteApprovedAdvancesToNextPhoto() {
-        awaitCount(8)
+        grid.awaitItems(8)
         val deleteResults = recordDeleteResults()
         val deleted = itemUri(0)
 
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText("alpaca.jpg")
+        grid.openFocusedItem()
+        viewer.awaitItem("alpaca.jpg")
 
-        key(KeyEvent.KEYCODE_STAR)
-        awaitText("3 Delete")
-        key(KeyEvent.KEYCODE_3)
-        awaitDeleteConsentLaunched()
+        viewer.openActions()
+        actions.awaitOption("3 Delete")
+        actions.requestViewerDelete()
 
         assertEquals(listOf(deleted), mediaDeleter.requests.last())
         mediaSource.remove(deleted)
         respondToDeleteConsent(approved = true)
 
-        composeRule.waitUntil(5_000) {
-            deleteResults.any { it is DeleteResult.Deleted && deleted in it.uris }
+        actions.awaitResult(deleteResults) {
+            it is DeleteResult.Deleted && deleted in it.uris
         }
         // Viewer advances to the next item rather than closing.
-        awaitText("banana.jpg")
-        awaitNoText("alpaca.jpg")
+        viewer.awaitItem("banana.jpg")
+        viewer.awaitItemGone("alpaca.jpg")
 
-        pressBack()
-        awaitCount(7)
+        viewer.close()
+        grid.awaitItems(7)
     }
 
     @Test
     fun viewerActionsDeleteDeniedKeepsCurrentPhotoAndShowsMessage() {
-        awaitCount(8)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText("alpaca.jpg")
+        grid.awaitItems(8)
+        grid.openFocusedItem()
+        viewer.awaitItem("alpaca.jpg")
 
-        key(KeyEvent.KEYCODE_STAR)
-        awaitText("3 Delete")
-        key(KeyEvent.KEYCODE_3)
-        awaitDeleteConsentLaunched()
+        viewer.openActions()
+        actions.awaitOption("3 Delete")
+        actions.requestViewerDelete()
         respondToDeleteConsent(approved = false)
 
-        awaitText(str(R.string.delete_denied))
-        awaitText("alpaca.jpg")
+        viewer.awaitMessage(str(R.string.delete_denied))
+        viewer.awaitItem("alpaca.jpg")
     }
 
     // ------------------------------------------------------- grid Call & slideshow
 
     @Test
     fun gridCallOnPhotoStartsSlideshowStepsSlidesAndOkStops() {
-        awaitCount(8)
+        grid.awaitItems(8)
 
         // Call on a photo tile opens the viewer with slideshow already active.
-        key(KeyEvent.KEYCODE_CALL)
+        grid.openFocusedWithCall()
         // Origin: Photos grid (never renders "Next" or "Stop" viewer hints).
-        awaitText(str(R.string.viewer_hint_next))
-        composeRule.waitUntilAtLeastOneExists(hasText(str(R.string.viewer_hint_stop)), 5_000)
-        awaitNoText(str(R.string.viewer_hint_slideshow))
+        viewer.awaitHint(str(R.string.viewer_hint_next))
+        viewer.awaitStopHint(str(R.string.viewer_hint_stop))
+        viewer.awaitHintGone(str(R.string.viewer_hint_slideshow))
 
         // Right advances to the next slide while keeping slideshow running.
-        key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        awaitText(str(R.string.viewer_hint_next))
+        viewer.pageRight()
+        viewer.awaitHint(str(R.string.viewer_hint_next))
 
         // OK stops the slideshow and reveals chrome on the current photo (banana.jpg).
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText("banana.jpg")
-        awaitText(str(R.string.viewer_hint_slideshow))
-        awaitNoText(str(R.string.viewer_hint_next))
+        viewer.stopSlideshowWithOk()
+        viewer.awaitItem("banana.jpg")
+        viewer.awaitHint(str(R.string.viewer_hint_slideshow))
+        viewer.awaitHintGone(str(R.string.viewer_hint_next))
     }
 
     // -------------------------------------------------------- video transport
 
     @Test
     fun gridCallOnVideoAutoplaysSeeksTogglesPlayPauseWithRepeatGuardAndNavigatesItems() {
-        awaitCount(8)
+        grid.awaitItems(8)
         // Default 3-column grid: index 0=alpaca, 1=banana, 2=cactus,
         // 3=dolphin, 4=eagle, 5=flamingo.mp4.
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        grid.moveDown()
+        grid.moveRight()
+        grid.moveRight()
 
         // Call on a video opens the viewer and starts playback immediately.
-        key(KeyEvent.KEYCODE_CALL)
+        grid.openFocusedWithCall()
         // Origin: Photos grid (never renders "flamingo.mp4" as text or "10 s" seek hint).
-        awaitText("flamingo.mp4")
-        awaitText(str(R.string.viewer_hint_seek))
-        awaitText(str(R.string.viewer_hint_pause))
+        viewer.awaitItem("flamingo.mp4")
+        viewer.awaitHint(str(R.string.viewer_hint_seek))
+        viewer.awaitHint(str(R.string.viewer_hint_pause))
 
         val player = FlowTestLibrary.videoPlayers.latest
         assertNotNull("video player must be created for video item", player)
@@ -192,29 +195,29 @@ class ViewerInteractionFlowTest : FlowTestBase() {
         assertTrue(player.state.value.isPlaying)
 
         // Held OK toggles play/pause once (repeat is swallowed by isInitialPress).
-        burst(KeyEvent.KEYCODE_DPAD_CENTER, repeats = 2)
-        awaitText(str(R.string.viewer_hint_play))
+        viewer.burstTogglePlayback(repeats = 2)
+        viewer.awaitHint(str(R.string.viewer_hint_play))
         assertFalse(player.state.value.isPlaying)
 
         // Call resumes playback.
-        key(KeyEvent.KEYCODE_CALL)
-        awaitText(str(R.string.viewer_hint_pause))
+        viewer.resumeVideoWithCall()
+        viewer.awaitHint(str(R.string.viewer_hint_pause))
         assertTrue(player.state.value.isPlaying)
 
         // Right/Left seek forward and backward by 10 s.
-        key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        key(KeyEvent.KEYCODE_DPAD_LEFT)
+        viewer.seekForward()
+        viewer.seekBackward()
         assertTrue(player.calls.contains("seekBy:10000"))
         assertTrue(player.calls.contains("seekBy:-10000"))
 
-        // Down on a video pages to the next item (giraffe.jpg), Up returns to video.
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        awaitText("giraffe.jpg")
-        awaitNoText("flamingo.mp4")
-        composeRule.onNodeWithTag("viewer-image").assertExists()
+        // Down on a video pages to the next item (giraffe.jpg), Left returns to video.
+        viewer.pageDown()
+        viewer.awaitItem("giraffe.jpg")
+        viewer.awaitItemGone("flamingo.mp4")
+        viewer.assertImagePresent()
 
-        key(KeyEvent.KEYCODE_DPAD_LEFT)
-        awaitText("flamingo.mp4")
-        awaitText(str(R.string.viewer_hint_seek))
+        viewer.pageLeft()
+        viewer.awaitItem("flamingo.mp4")
+        viewer.awaitHint(str(R.string.viewer_hint_seek))
     }
 }

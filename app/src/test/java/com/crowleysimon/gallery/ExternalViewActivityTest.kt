@@ -1,15 +1,6 @@
 package com.crowleysimon.gallery
 
-import android.content.Intent
 import android.net.Uri
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.test.core.app.ActivityScenario
-import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.gallery.data.AccessChecker
 import com.crowleysimon.gallery.data.GalleryDatabase
 import com.crowleysimon.gallery.testing.FakeVideoPlayerFactory
@@ -17,6 +8,7 @@ import com.crowleysimon.gallery.testing.FlowTestConfig
 import com.crowleysimon.gallery.testing.FlowTestLibrary
 import com.crowleysimon.gallery.testing.MainDispatcherRule
 import com.crowleysimon.gallery.testing.TestAppDataStore
+import com.crowleysimon.gallery.testing.robots.external.ExternalViewRobot
 import com.crowleysimon.gallery.ui.screens.viewer.VideoPlayerFactory
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -31,7 +23,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -49,16 +40,11 @@ class ExternalViewActivityTest {
     val mainDispatcherRule = MainDispatcherRule(UnconfinedTestDispatcher())
 
     @get:Rule(order = 2)
-    val composeRule = createEmptyComposeRule()
+    val external = ExternalViewRobot()
 
-    @Inject
-    lateinit var videoPlayerFactory: VideoPlayerFactory
-
-    @Inject
-    lateinit var database: GalleryDatabase
-
-    @Inject
-    lateinit var applicationStore: TestAppDataStore
+    @Inject lateinit var videoPlayerFactory: VideoPlayerFactory
+    @Inject lateinit var database: GalleryDatabase
+    @Inject lateinit var applicationStore: TestAppDataStore
 
     @Before
     fun setUp() {
@@ -80,45 +66,19 @@ class ExternalViewActivityTest {
     @Test
     fun actionViewImageOpensViewerDirectlyEvenWithoutMediaPermissionAndBackFinishes() {
         val uri = Uri.parse("content://com.crowleysimon.files.fileprovider/files/sunset.jpg")
-        val intent = Intent(
-            ApplicationProvider.getApplicationContext(),
-            MainActivity::class.java,
-        ).apply {
-            action = Intent.ACTION_VIEW
-            setDataAndType(uri, "image/jpeg")
-        }
-
-        ActivityScenario.launch<MainActivity>(intent).use { scenario ->
-            composeRule.waitUntil(timeoutMillis = 5_000) {
-                composeRule.onAllNodes(hasTestTag("viewer-root")).fetchSemanticsNodes().isNotEmpty()
-            }
-            composeRule.onNodeWithTag("viewer-root").assertIsDisplayed()
-            composeRule.onNodeWithText("sunset.jpg").assertIsDisplayed()
-
-            scenario.onActivity { activity ->
-                activity.onBackPressedDispatcher.onBackPressed()
-                assertTrue(activity.isFinishing)
-            }
+        external.launchView(uri, "image/jpeg") { viewer ->
+            viewer.awaitViewerRoot()
+            viewer.assertViewerDisplayed("sunset.jpg")
+            viewer.backFinishesExternalView()
         }
     }
 
     @Test
     fun actionViewVideoOpensViewerAndAutoplaysExternalUri() {
         val uri = Uri.parse("content://com.crowleysimon.files.fileprovider/files/clip.mp4")
-        val intent = Intent(
-            ApplicationProvider.getApplicationContext(),
-            MainActivity::class.java,
-        ).apply {
-            action = Intent.ACTION_VIEW
-            setDataAndType(uri, "video/mp4")
-        }
-
-        ActivityScenario.launch<MainActivity>(intent).use {
-            composeRule.waitUntil(timeoutMillis = 5_000) {
-                composeRule.onAllNodes(hasText("clip.mp4")).fetchSemanticsNodes().isNotEmpty()
-            }
-            composeRule.onNodeWithTag("viewer-root").assertIsDisplayed()
-            composeRule.onNodeWithText("clip.mp4").assertIsDisplayed()
+        external.launchView(uri, "video/mp4") { viewer ->
+            viewer.awaitFileName("clip.mp4")
+            viewer.assertViewerDisplayed("clip.mp4")
 
             val fakeFactory = videoPlayerFactory as FakeVideoPlayerFactory
             val player = fakeFactory.latest
@@ -129,20 +89,9 @@ class ExternalViewActivityTest {
 
     @Test
     fun actionViewWithNullUriFallsBackToNormalGalleryRoot() {
-        val intent = Intent(
-            ApplicationProvider.getApplicationContext(),
-            MainActivity::class.java,
-        ).apply {
-            action = Intent.ACTION_VIEW
-        }
-
-        ActivityScenario.launch<MainActivity>(intent).use {
-            composeRule.waitUntil(timeoutMillis = 5_000) {
-                composeRule.onAllNodes(hasTestTag("permission-screen"))
-                    .fetchSemanticsNodes()
-                    .isNotEmpty()
-            }
-            composeRule.onNodeWithTag("viewer-root").assertDoesNotExist()
+        external.launchMissingData { viewer ->
+            viewer.awaitPermissionScreen()
+            viewer.assertNoViewer()
         }
     }
 
@@ -150,31 +99,14 @@ class ExternalViewActivityTest {
     fun onNewIntentWithActionViewNavigatesToNewExternalUri() {
         val firstUri = Uri.parse("content://com.crowleysimon.files.fileprovider/files/first.jpg")
         val secondUri = Uri.parse("content://com.crowleysimon.files.fileprovider/files/second.jpg")
-        val initialIntent = Intent(
-            ApplicationProvider.getApplicationContext(),
-            MainActivity::class.java,
-        ).apply {
-            action = Intent.ACTION_VIEW
-            setDataAndType(firstUri, "image/jpeg")
-        }
-
-        val controller = Robolectric.buildActivity(MainActivity::class.java, initialIntent).setup()
-        try {
-            composeRule.waitUntil(timeoutMillis = 5_000) {
-                composeRule.onAllNodes(hasText("first.jpg")).fetchSemanticsNodes().isNotEmpty()
-            }
-
-            val nextIntent = Intent(Intent.ACTION_VIEW).setDataAndType(secondUri, "image/jpeg")
-            composeRule.runOnUiThread {
-                controller.newIntent(nextIntent)
-            }
-
-            composeRule.waitUntil(timeoutMillis = 5_000) {
-                composeRule.onAllNodes(hasText("second.jpg")).fetchSemanticsNodes().isNotEmpty()
-            }
-            composeRule.onNodeWithText("second.jpg").assertIsDisplayed()
-        } finally {
-            controller.pause().stop().destroy()
+        external.launchForNewIntent(
+            initialUri = firstUri,
+            initialMimeType = "image/jpeg",
+        ) { viewer ->
+            viewer.awaitFileName("first.jpg")
+            viewer.receiveNewIntent(secondUri, "image/jpeg")
+            viewer.awaitFileName("second.jpg")
+            viewer.assertTextDisplayed("second.jpg")
         }
     }
 }

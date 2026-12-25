@@ -1,13 +1,17 @@
 package com.crowleysimon.gallery
 
-import android.view.KeyEvent
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import com.crowleysimon.gallery.data.DeleteResult
 import com.crowleysimon.gallery.data.ExifSummary
 import com.crowleysimon.gallery.testing.FakeExifReader
 import com.crowleysimon.gallery.testing.FlowTestBase
+import com.crowleysimon.gallery.testing.robots.activity.AlbumsRobot
+import com.crowleysimon.gallery.testing.robots.activity.DetailsRobot
+import com.crowleysimon.gallery.testing.robots.activity.FavoritesRobot
+import com.crowleysimon.gallery.testing.robots.activity.GalleryGridRobot
+import com.crowleysimon.gallery.testing.robots.activity.MediaActionsRobot
+import com.crowleysimon.gallery.testing.robots.activity.SearchRobot
+import com.crowleysimon.gallery.testing.robots.activity.SelectionRobot
+import com.crowleysimon.gallery.testing.robots.activity.ViewerRobot
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import javax.inject.Inject
@@ -31,6 +35,14 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class AlbumsAndSelectionFlowTest : FlowTestBase() {
+    private val grid by lazy { GalleryGridRobot(composeRule, this) }
+    private val albums by lazy { AlbumsRobot(composeRule, this) }
+    private val viewer by lazy { ViewerRobot(composeRule, this) }
+    private val search by lazy { SearchRobot(composeRule, this) }
+    private val favorites by lazy { FavoritesRobot(composeRule, this) }
+    private val actions by lazy { MediaActionsRobot(composeRule, this) }
+    private val selection by lazy { SelectionRobot(composeRule, this) }
+    private val details by lazy { DetailsRobot(composeRule, this) }
 
     @Inject
     lateinit var exifReader: FakeExifReader
@@ -39,165 +51,157 @@ class AlbumsAndSelectionFlowTest : FlowTestBase() {
 
     @Test
     fun albumViewerIsScopedToThatAlbumAndBackReturnsThroughAlbumContents() {
-        awaitCount(8)
-        openAlbumsTab()
+        grid.awaitItems(8)
+        albums.openFromGrid()
 
         // Default seed has 2 albums: Camera (6 items) and Screenshots (2 items).
-        awaitContains("2 albums")
-        awaitText("Camera")
-        awaitText("Screenshots")
+        albums.awaitAlbumCount(2)
+        albums.awaitAlbum("Camera")
+        albums.awaitAlbum("Screenshots")
 
         // Move focus from TabStrip into Albums list, select Screenshots (row 1).
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        albums.focusSecondAlbum()
+        albums.openFocusedAlbum()
 
         // AlbumContentsScreen for Screenshots shows "2 items".
-        awaitCount(2)
-        awaitText("Screenshots")
+        albums.awaitItems(2)
+        albums.awaitAlbum("Screenshots")
 
         // Open first item in Screenshots (giraffe.jpg), page Right to unicorn.jpg.
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText("giraffe.jpg")
+        albums.openFirstItem()
+        viewer.awaitItem("giraffe.jpg")
 
-        key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        awaitText("unicorn.jpg")
-        awaitNoText("giraffe.jpg")
+        viewer.pageRight()
+        viewer.awaitItem("unicorn.jpg")
+        viewer.awaitItemGone("giraffe.jpg")
 
         // Right past the end of Screenshots stays on unicorn.jpg (does not leak
         // into Camera items like alpaca.jpg).
-        key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        awaitText("unicorn.jpg")
-        awaitNoText("alpaca.jpg")
+        viewer.pageRight()
+        viewer.awaitItem("unicorn.jpg")
+        viewer.awaitItemGone("alpaca.jpg")
 
         // Back -> Screenshots album -> Back -> Albums tab.
-        pressBack()
-        awaitCount(2)
-        pressBack()
-        awaitContains("2 albums")
+        viewer.close()
+        albums.awaitItems(2)
+        albums.close()
+        albums.awaitAlbumCount(2)
     }
 
     @Test
     fun albumsStarMenuStartsSlideshowForSelectedAlbum() {
-        awaitCount(8)
-        openAlbumsTab()
-        awaitContains("2 albums")
+        grid.awaitItems(8)
+        albums.openFromGrid()
+        albums.awaitAlbumCount(2)
 
         // Enter list and move to Screenshots (row 1).
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        albums.focusSecondAlbum()
 
         // `*` opens NumberedMenuDialog (a Dialog window) with Open / Slideshow.
-        key(KeyEvent.KEYCODE_STAR)
-        awaitText("2 Slideshow")
-        composeRule.onNodeWithText("2 Slideshow").performClick()
-        composeRule.waitForIdle()
+        albums.openActions()
+        actions.startSelectedAlbumSlideshowWithClick()
 
         // Viewer opens in slideshow mode; stopping with OK reveals giraffe.jpg.
-        awaitText(str(R.string.viewer_hint_next))
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText("giraffe.jpg")
-        awaitText(str(R.string.viewer_hint_slideshow))
+        viewer.awaitHint(str(R.string.viewer_hint_next))
+        viewer.stopSlideshowWithOk()
+        viewer.awaitItem("giraffe.jpg")
+        viewer.awaitHint(str(R.string.viewer_hint_slideshow))
     }
 
     @Test
     fun albumContentsActionsFavoritesItemAndHashOpensSearch() {
-        awaitCount(8)
-        openAlbumsTab()
-        awaitContains("2 albums")
+        grid.awaitItems(8)
+        albums.openFromGrid()
+        albums.awaitAlbumCount(2)
 
         // Open Screenshots album (row 1).
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitCount(2)
+        albums.focusSecondAlbum()
+        albums.openFocusedAlbum()
+        albums.awaitItems(2)
 
         // `*` on album item opens Actions (no Select row since allowSelect = false).
-        key(KeyEvent.KEYCODE_STAR)
-        awaitText("2 Favorite")
-        awaitNoText("6 Select")
-        key(KeyEvent.KEYCODE_2)
+        albums.openActions()
+        actions.awaitOption("2 Favorite")
+        actions.awaitOptionGone("6 Select")
+        actions.favoriteFocusedItem()
 
         // Returns to Screenshots album and persists favorite for giraffe.jpg (index 6).
-        awaitCount(2)
-        composeRule.waitUntil(5_000) { favoriteCount() == 1 }
+        albums.awaitItems(2)
+        favorites.awaitStoredCount(1, ::favoriteCount)
         assertTrue(runBlocking { favoriteDao.contains(itemUri(6)) })
 
         // `#` from AlbumContents opens Search; Back returns to Screenshots album.
-        key(KeyEvent.KEYCODE_POUND)
-        awaitText("Query")
-        pressBack()
-        awaitCount(2)
+        albums.openSearch()
+        search.awaitOpen()
+        search.close()
+        albums.awaitItems(2)
     }
 
     // --------------------------------------------------------------- selection
 
     @Test
     fun selectionModeMultiSelectSelectAllClearAndBatchDelete() {
-        awaitCount(8)
+        grid.awaitItems(8)
         val deleteResults = recordDeleteResults()
 
         // Enter selection on alpaca.jpg (`*` -> `6`).
-        key(KeyEvent.KEYCODE_STAR)
-        awaitText("6 Select")
-        key(KeyEvent.KEYCODE_6)
-        awaitContains("1 selected")
+        grid.openActions()
+        actions.awaitOption("6 Select")
+        selection.enterFromSingleItemActions()
+        selection.awaitSelected(1)
 
         // Move Right to banana.jpg and toggle with OK -> 2 selected.
-        key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitContains("2 selected")
+        selection.moveRight()
+        selection.toggleFocusedItem()
+        selection.awaitSelected(2)
 
         // `*` opens Selection MORE overlay: 1 Select all, 2 Clear selection, 3 Done.
-        key(KeyEvent.KEYCODE_STAR)
-        awaitText("1 Select all")
-        key(KeyEvent.KEYCODE_1)
-        awaitContains("8 selected")
+        selection.openMoreActions()
+        actions.awaitOption("1 Select all")
+        selection.selectAll()
+        selection.awaitSelected(8)
 
         // `*` -> `2` (Clear selection) clears all selected items ("0 selected").
-        key(KeyEvent.KEYCODE_STAR)
-        awaitText("2 Clear selection")
-        key(KeyEvent.KEYCODE_2)
-        awaitContains("0 selected")
+        selection.openMoreActions()
+        actions.awaitOption("2 Clear selection")
+        selection.clearSelection()
+        selection.awaitSelected(0)
 
         // `*` -> `3` (Done) exits selection mode back to the normal grid.
-        key(KeyEvent.KEYCODE_STAR)
-        awaitText("3 Done")
-        key(KeyEvent.KEYCODE_3)
-        awaitCount(8)
+        selection.openMoreActions()
+        actions.awaitOption("3 Done")
+        selection.finish()
+        grid.awaitItems(8)
 
         // Re-enter selection on banana.jpg (focused), add alpaca.jpg, batch delete both.
-        key(KeyEvent.KEYCODE_STAR)
-        awaitText("6 Select")
-        key(KeyEvent.KEYCODE_6)
-        awaitContains("1 selected")
+        grid.openActions()
+        actions.awaitOption("6 Select")
+        selection.enterFromSingleItemActions()
+        selection.awaitSelected(1)
 
-        key(KeyEvent.KEYCODE_DPAD_LEFT)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitContains("2 selected")
+        selection.moveLeft()
+        selection.toggleFocusedItem()
+        selection.awaitSelected(2)
 
         val expectedDeleted = setOf(itemUri(0), itemUri(1))
-        key(KeyEvent.KEYCODE_CALL)
-        awaitText("2 Delete")
-        key(KeyEvent.KEYCODE_2)
-        awaitDeleteConsentLaunched()
+        selection.requestDeleteWithKeyboard()
 
         assertEquals(expectedDeleted, mediaDeleter.requests.last().toSet())
         expectedDeleted.forEach { mediaSource.remove(it) }
         respondToDeleteConsent(approved = true)
 
-        composeRule.waitUntil(5_000) {
-            deleteResults.any { it is DeleteResult.Deleted && it.uris.toSet() == expectedDeleted }
+        actions.awaitResult(deleteResults) {
+            it is DeleteResult.Deleted && it.uris.toSet() == expectedDeleted
         }
         // Deleting every selected item exits selection mode and leaves 6 items.
-        awaitCount(6)
+        grid.awaitItems(6)
     }
 
     // ------------------------------------------------------------ details exif
 
     @Test
     fun detailsDisplaysExifMetadataAndScrollsWithDpad() {
-        awaitCount(8)
+        grid.awaitItems(8)
         exifReader.summary = ExifSummary(
             make = "Fujifilm",
             model = "X100VI",
@@ -207,30 +211,23 @@ class AlbumsAndSelectionFlowTest : FlowTestBase() {
             focalLength = "23.0 mm",
         )
 
-        key(KeyEvent.KEYCODE_STAR)
-        awaitText("5 Details")
-        key(KeyEvent.KEYCODE_5)
+        grid.openActions()
+        actions.awaitOption("5 Details")
+        actions.openDetailsFromGrid()
 
         // Origin: Actions (never renders EXIF fields or "Dimensions").
-        awaitText("Dimensions")
-        awaitText("Fujifilm")
-        awaitText("X100VI")
-        awaitText("f/2.0")
-        awaitText("1/500 s")
-        awaitText("160")
-        awaitText("23.0 mm")
+        details.awaitOpen()
+        details.awaitMetadata("Fujifilm")
+        details.awaitMetadata("X100VI")
+        details.awaitMetadata("f/2.0")
+        details.awaitMetadata("1/500 s")
+        details.awaitMetadata("160")
+        details.awaitMetadata("23.0 mm")
 
         // D-pad Down/Up scrolls the details list cleanly, Back returns to grid.
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_UP)
-        pressBack()
-        awaitCount(8)
-    }
-
-    // ----------------------------------------------------------------- helpers
-
-    private fun openAlbumsTab() {
-        key(KeyEvent.KEYCODE_DPAD_UP)
-        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        details.scrollDown()
+        details.scrollUp()
+        details.close()
+        grid.awaitItems(8)
     }
 }

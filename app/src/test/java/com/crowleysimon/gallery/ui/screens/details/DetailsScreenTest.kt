@@ -1,19 +1,7 @@
 package com.crowleysimon.gallery.ui.screens.details
 
-import androidx.activity.ComponentActivity
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsNotDisplayed
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.gallery.R
-import com.crowleysimon.gallery.ui.theme.GalleryTheme
+import com.crowleysimon.gallery.testing.robots.favorites.FavoriteDetailRobot
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -25,7 +13,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class DetailsScreenTest {
     @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val details = FavoriteDetailRobot()
 
     private var closeCalls = 0
 
@@ -33,60 +21,43 @@ class DetailsScreenTest {
         DetailRow(R.string.details_label_name, "Beach.jpg"),
         DetailRow(R.string.details_label_size, "2.4 MB"),
     )) {
-        composeRule.setContent {
-            GalleryTheme {
-                DetailsScreen(
-                    state = DetailsUiState(loading = false, title = "Beach.jpg", rows = rows),
-                    onClose = { closeCalls++ },
-                )
-            }
-        }
-        composeRule.waitForIdle()
+        details.show(
+            rows = rows,
+            onClose = { closeCalls++ },
+        )
     }
 
     @Test
     fun rowsAreReadOnlyAndThereIsNoOkAction() {
         setScreen()
 
-        composeRule.onNodeWithTag("details-screen").assertIsFocused()
-        composeRule.onNodeWithText("Name").assertIsDisplayed()
-        composeRule.onAllNodesWithText("Beach.jpg", substring = true).assertCountEquals(2)
-        composeRule.onNodeWithText("2.4 MB").assertIsDisplayed()
-        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        details.assertScreenFocused()
+        details.assertDetailDisplayed("Name")
+        details.assertTextOccurrences("Beach.jpg", expected = 2)
+        details.assertDetailDisplayed("2.4 MB")
+        details.assertNoOkAction()
     }
 
     @Test
     fun downScrollsLongContentAndUpScrollsBack() {
         val rows = (0 until 30).map { DetailRow(R.string.details_label_name, "Value-$it") }
         setScreen(rows)
-        composeRule.onNodeWithText("Value-29").assertIsNotDisplayed()
+        details.assertDetailNotDisplayed("Value-29")
 
-        repeat(25) {
-            composeRule.onNodeWithTag("details-screen").performKeyInput {
-                pressKey(Key.DirectionDown)
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Value-29").assertIsDisplayed()
+        details.scrollDown(25)
+        details.waitForIdle()
+        details.assertDetailDisplayed("Value-29")
 
-        repeat(25) {
-            composeRule.onNodeWithTag("details-screen").performKeyInput {
-                pressKey(Key.DirectionUp)
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Value-0").assertIsDisplayed()
+        details.scrollUp(25)
+        details.waitForIdle()
+        details.assertDetailDisplayed("Value-0")
     }
 
     @Test
     fun backClosesTheScreen() {
         setScreen()
 
-        composeRule.runOnUiThread {
-            composeRule.activity.onBackPressedDispatcher.onBackPressed()
-        }
-        composeRule.waitForIdle()
+        details.back()
 
         assertEquals(1, closeCalls)
     }
