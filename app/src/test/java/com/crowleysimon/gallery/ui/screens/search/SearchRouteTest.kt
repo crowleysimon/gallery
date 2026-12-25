@@ -1,15 +1,14 @@
 package com.crowleysimon.gallery.ui.screens.search
 
-import androidx.activity.ComponentActivity
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.SavedStateHandle
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import com.crowleysimon.gallery.data.SettingsStore
 import com.crowleysimon.gallery.testing.FakeMediaRepository
 import com.crowleysimon.gallery.testing.MainDispatcherRule
 import com.crowleysimon.gallery.testing.galleryItem
+import com.crowleysimon.gallery.testing.robots.search.SearchRobot
 import com.crowleysimon.gallery.ui.theme.GalleryTheme
 import java.io.File
 import java.util.UUID
@@ -38,7 +37,7 @@ class SearchRouteTest {
     val main = MainDispatcherRule()
 
     @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val robot = SearchRobot()
 
     @Test
     fun closingTheRouteClearsTheQueryAndSavedState() = runTest(main.testDispatcher) {
@@ -59,7 +58,7 @@ class SearchRouteTest {
         assertEquals("beach", viewModel.state.value.query)
 
         var closed = 0
-        composeRule.setContent {
+        robot.show {
             GalleryTheme {
                 SearchRoute(
                     onClose = { closed++ },
@@ -70,12 +69,7 @@ class SearchRouteTest {
                 )
             }
         }
-        composeRule.waitForIdle()
-
-        composeRule.runOnUiThread {
-            composeRule.activity.onBackPressedDispatcher.onBackPressed()
-        }
-        composeRule.waitForIdle()
+        robot.pressBack()
         advanceUntilIdle()
 
         assertEquals(1, closed)

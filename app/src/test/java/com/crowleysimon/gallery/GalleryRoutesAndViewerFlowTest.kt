@@ -1,9 +1,11 @@
 package com.crowleysimon.gallery
 
-import android.view.KeyEvent
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import com.crowleysimon.gallery.testing.FlowTestBase
+import com.crowleysimon.gallery.testing.robots.activity.AlbumsRobot
+import com.crowleysimon.gallery.testing.robots.activity.DetailsRobot
+import com.crowleysimon.gallery.testing.robots.activity.GalleryGridRobot
+import com.crowleysimon.gallery.testing.robots.activity.MediaActionsRobot
+import com.crowleysimon.gallery.testing.robots.activity.ViewerRobot
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import org.junit.Test
@@ -19,76 +21,77 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class GalleryRoutesAndViewerFlowTest : FlowTestBase() {
+    private val grid by lazy { GalleryGridRobot(composeRule, this) }
+    private val albums by lazy { AlbumsRobot(composeRule, this) }
+    private val viewer by lazy { ViewerRobot(composeRule, this) }
+    private val actions by lazy { MediaActionsRobot(composeRule, this) }
+    private val details by lazy { DetailsRobot(composeRule, this) }
 
     @Test
     fun albumsTabOpensAnAlbumAndBackReturnsToAlbums() {
-        awaitCount(8)
+        grid.awaitItems(8)
 
         // Move focus to TabStrip (Up from grid) and switch to Albums tab.
-        key(KeyEvent.KEYCODE_DPAD_UP)
-        key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        awaitText("Camera")
+        albums.openFromGrid()
+        albums.awaitAlbum("Camera")
 
         // Enter the grid/list and open the first album.
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText("Camera")
+        albums.openFirstAlbum()
+        albums.awaitAlbum("Camera")
 
-        pressBack()
-        awaitText("Camera")
+        albums.close()
+        albums.awaitAlbum("Camera")
     }
 
     @Test
     fun viewerActionsOpensDetailsAndBackReturnsToViewer() {
-        awaitCount(8)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText("alpaca.jpg")
+        grid.awaitItems(8)
+        grid.openFocusedItem()
+        viewer.awaitItem("alpaca.jpg")
 
-        key(KeyEvent.KEYCODE_STAR)
-        awaitText("Actions")
-        composeRule.onNodeWithText("Details", substring = true).performClick()
-        awaitText("Details")
-        awaitText("alpaca.jpg")
+        viewer.openActions()
+        actions.awaitOpen()
+        actions.openDetailsFromViewerWithClick()
+        details.awaitTitle()
+        viewer.awaitItem("alpaca.jpg")
 
-        pressBack()
-        awaitText("alpaca.jpg")
+        details.close()
+        viewer.awaitItem("alpaca.jpg")
     }
 
     @Test
     fun viewerSlideshowStartsOnCallAndStopsOnBack() {
-        awaitCount(8)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText("alpaca.jpg")
+        grid.awaitItems(8)
+        grid.openFocusedItem()
+        viewer.awaitItem("alpaca.jpg")
 
         // Call starts slideshow ("Slideshow" hint replaced by "Next").
-        awaitText("Slideshow")
-        key(KeyEvent.KEYCODE_CALL)
-        awaitNoText("Slideshow")
+        viewer.awaitHint("Slideshow")
+        viewer.startSlideshow()
+        viewer.awaitHintGone("Slideshow")
 
         // Back stops slideshow while keeping the viewer open.
-        pressBack()
-        awaitText("Slideshow")
-        awaitText("alpaca.jpg")
+        viewer.stopSlideshowWithBack()
+        viewer.awaitHint("Slideshow")
+        viewer.awaitItem("alpaca.jpg")
     }
 
     @Test
     fun gridActionsOpensSortFilterAndSettings() {
-        awaitCount(8)
+        grid.awaitItems(8)
 
-        key(KeyEvent.KEYCODE_STAR)
-        awaitText("Actions")
-        awaitText("8 Settings")
-        key(KeyEvent.KEYCODE_8)
-        awaitText("Settings")
-        pressBack()
-        awaitCount(8)
+        grid.openActions()
+        actions.awaitOpen()
+        actions.awaitOption("8 Settings")
+        actions.openSettings()
+        actions.close()
+        grid.awaitItems(8)
 
-        key(KeyEvent.KEYCODE_STAR)
-        awaitText("Actions")
-        awaitText("7 Sort & filter")
-        key(KeyEvent.KEYCODE_7)
-        awaitText("Sort & filter")
-        pressBack()
-        awaitCount(8)
+        grid.openActions()
+        actions.awaitOpen()
+        actions.awaitOption("7 Sort & filter")
+        actions.openSortAndFilter()
+        actions.close()
+        grid.awaitItems(8)
     }
 }

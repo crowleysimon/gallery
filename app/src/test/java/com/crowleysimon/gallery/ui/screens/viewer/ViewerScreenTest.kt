@@ -1,31 +1,15 @@
 package com.crowleysimon.gallery.ui.screens.viewer
 
-import android.view.View
-import androidx.activity.ComponentActivity
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.crowleysimon.gallery.data.DeleteCoordinator
 import com.crowleysimon.gallery.data.FavoritesRepository
 import com.crowleysimon.gallery.data.MessageStore
@@ -41,11 +25,11 @@ import com.crowleysimon.gallery.testing.FakeMediaRepository
 import com.crowleysimon.gallery.testing.FakeVideoPlayerFactory
 import com.crowleysimon.gallery.testing.MainDispatcherRule
 import com.crowleysimon.gallery.testing.galleryItem
+import com.crowleysimon.gallery.testing.robots.viewer.ViewerRobot
 import com.crowleysimon.gallery.ui.nav.AppController
 import com.crowleysimon.gallery.ui.nav.HardwareKey
 import com.crowleysimon.gallery.ui.nav.Navigator
 import com.crowleysimon.gallery.ui.nav.Screen
-import com.crowleysimon.gallery.ui.theme.GalleryTheme
 import java.io.File
 import java.time.Clock
 import java.time.Instant
@@ -57,7 +41,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -69,7 +52,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class ViewerScreenTest {
     @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val viewer = ViewerRobot()
 
     private val clock = Clock.fixed(Instant.parse("2026-10-20T12:00:00Z"), ZoneOffset.UTC)
     private val items: List<MediaItem> = listOf(
@@ -78,7 +61,6 @@ class ViewerScreenTest {
         galleryItem(2, name = "Forest.jpg"),
     )
 
-    private var showViewer by mutableStateOf(true)
     private var state by mutableStateOf(
         ViewerUiState(
             item = items[0],
@@ -97,112 +79,101 @@ class ViewerScreenTest {
     private val deleted = mutableListOf<String>()
     private val details = mutableListOf<String>()
     private lateinit var controller: AppController
-    private var localView: View? = null
 
     private fun setScreen(initial: ViewerUiState = state) {
         state = initial
         controller = AppController(Navigator())
-        composeRule.setContent {
-            localView = LocalView.current
-            GalleryTheme {
-                if (showViewer) {
-                    ViewerScreen(
-                        state = state,
-                        callbacks = ViewerCallbacks(
-                            close = { closeCalls++ },
-                            next = {
-                                if (state.index + 1 < state.count) {
-                                    state = state.copy(
-                                        item = items[state.index + 1],
-                                        index = state.index + 1,
-                                        zoom = ZoomRules.fit(),
-                                    )
-                                }
-                            },
-                            previous = {
-                                if (state.index > 0) {
-                                    state = state.copy(
-                                        item = items[state.index - 1],
-                                        index = state.index - 1,
-                                        zoom = ZoomRules.fit(),
-                                    )
-                                }
-                            },
-                            toggleZoom = {
-                                state = state.copy(
-                                    zoom = if (state.zoom.scale <= 1f) {
-                                        ZoomRules.zoomIn(state.zoom)
-                                    } else {
-                                        ZoomRules.fit()
-                                    },
-                                )
-                            },
-                            pan = { dx, dy, viewportWidth, viewportHeight, imageWidth, imageHeight ->
-                                state = state.copy(
-                                    zoom = ZoomRules.pan(
-                                        state = state.zoom,
-                                        dx = dx,
-                                        dy = dy,
-                                        viewportWidth = viewportWidth,
-                                        viewportHeight = viewportHeight,
-                                        imageWidth = imageWidth,
-                                        imageHeight = imageHeight,
-                                    ),
-                                )
-                            },
-                            rotate = {
-                                state = state.copy(
-                                    rotationQuarterTurns = (state.rotationQuarterTurns + 1) % 4,
-                                    zoom = ZoomRules.fit(),
-                                )
-                            },
-                            toggleChrome = {
-                                state = state.copy(chromeVisible = !state.chromeVisible)
-                            },
-                            toggleSlideshow = {
-                                state = if (state.slideshow) {
-                                    state.copy(slideshow = false, chromeVisible = true)
-                                } else {
-                                    state.copy(slideshow = true, chromeVisible = false)
-                                }
-                            },
-                            toggleFavorite = {
-                                favoriteCalls++
-                                state = state.copy(isFavorite = !state.isFavorite)
-                            },
-                            onAnyKey = {
-                                anyKeyCalls++
-                                if (state.slideshow) {
-                                    state = state.copy(slideshow = false, chromeVisible = true)
-                                }
-                            },
-                            togglePlayPause = {},
-                            seekBy = {},
-                            onShare = { shared += it },
-                            onDelete = { deleted += it },
-                            onDetails = { details += it },
-                        ),
-                        controller = controller,
-                        clock = clock,
+        viewer.showViewer(
+            state = { state },
+            callbacks = ViewerCallbacks(
+                close = { closeCalls++ },
+                next = {
+                    if (state.index + 1 < state.count) {
+                        state = state.copy(
+                            item = items[state.index + 1],
+                            index = state.index + 1,
+                            zoom = ZoomRules.fit(),
+                        )
+                    }
+                },
+                previous = {
+                    if (state.index > 0) {
+                        state = state.copy(
+                            item = items[state.index - 1],
+                            index = state.index - 1,
+                            zoom = ZoomRules.fit(),
+                        )
+                    }
+                },
+                toggleZoom = {
+                    state = state.copy(
+                        zoom = if (state.zoom.scale <= 1f) {
+                            ZoomRules.zoomIn(state.zoom)
+                        } else {
+                            ZoomRules.fit()
+                        },
                     )
-                } else {
-                    Box(modifier = Modifier.fillMaxSize())
-                }
-            }
-        }
-        composeRule.waitForIdle()
+                },
+                pan = { dx, dy, viewportWidth, viewportHeight, imageWidth, imageHeight ->
+                    state = state.copy(
+                        zoom = ZoomRules.pan(
+                            state = state.zoom,
+                            dx = dx,
+                            dy = dy,
+                            viewportWidth = viewportWidth,
+                            viewportHeight = viewportHeight,
+                            imageWidth = imageWidth,
+                            imageHeight = imageHeight,
+                        ),
+                    )
+                },
+                rotate = {
+                    state = state.copy(
+                        rotationQuarterTurns = (state.rotationQuarterTurns + 1) % 4,
+                        zoom = ZoomRules.fit(),
+                    )
+                },
+                toggleChrome = {
+                    state = state.copy(chromeVisible = !state.chromeVisible)
+                },
+                toggleSlideshow = {
+                    state = if (state.slideshow) {
+                        state.copy(slideshow = false, chromeVisible = true)
+                    } else {
+                        state.copy(slideshow = true, chromeVisible = false)
+                    }
+                },
+                toggleFavorite = {
+                    favoriteCalls++
+                    state = state.copy(isFavorite = !state.isFavorite)
+                },
+                onAnyKey = {
+                    anyKeyCalls++
+                    if (state.slideshow) {
+                        state = state.copy(slideshow = false, chromeVisible = true)
+                    }
+                },
+                togglePlayPause = {},
+                seekBy = {},
+                onShare = { shared += it },
+                onDelete = { deleted += it },
+                onDetails = { details += it },
+            ),
+            controller = controller,
+            clock = clock,
+        )
     }
 
     @Test
     fun fitLeftAndRightMoveBetweenItems() {
         setScreen()
-        composeRule.onNodeWithTag("viewer-root").assertIsFocused()
+        viewer.assertViewerFocused()
 
-        composeRule.onNodeWithTag("viewer-root").performKeyInput { pressKey(Key.DirectionRight) }
+        viewer.pressViewerKey(Key.DirectionRight)
         assertEquals(1, state.index)
         assertEquals("Sunset.jpg", state.item?.name)
 
-        composeRule.onNodeWithTag("viewer-root").performKeyInput { pressKey(Key.DirectionLeft) }
+        viewer.pressViewerKey(Key.DirectionLeft)
         assertEquals(0, state.index)
     }
 
@@ -210,15 +181,15 @@ class ViewerScreenTest {
     fun upZoomsAndOkTogglesChromeAtFit() {
         setScreen()
 
-        composeRule.onNodeWithTag("viewer-root").performKeyInput { pressKey(Key.DirectionCenter) }
+        viewer.pressViewerKey(Key.DirectionCenter)
         assertFalse(state.chromeVisible)
-        composeRule.onNodeWithTag("viewer-chrome").assertDoesNotExist()
+        viewer.assertChromeAbsent()
 
-        composeRule.onNodeWithTag("viewer-root").performKeyInput { pressKey(Key.DirectionCenter) }
+        viewer.pressViewerKey(Key.DirectionCenter)
         assertTrue(state.chromeVisible)
-        composeRule.onNodeWithTag("viewer-chrome").assertIsDisplayed()
+        viewer.assertChromeDisplayed()
 
-        composeRule.onNodeWithTag("viewer-root").performKeyInput { pressKey(Key.DirectionUp) }
+        viewer.pressViewerKey(Key.DirectionUp)
         assertEquals(2f, state.zoom.scale, 0f)
     }
 
@@ -226,15 +197,15 @@ class ViewerScreenTest {
     fun zoomedOkFitsAndDpadPans() {
         setScreen(initial = state.copy(zoom = ZoomRules.zoomIn(ZoomRules.fit())))
 
-        composeRule.onNodeWithTag("viewer-root").performKeyInput { pressKey(Key.DirectionRight) }
+        viewer.pressViewerKey(Key.DirectionRight)
         assertTrue(state.zoom.offsetX < 0f)
         val pannedX = state.zoom.offsetX
 
-        composeRule.onNodeWithTag("viewer-root").performKeyInput { pressKey(Key.DirectionDown) }
+        viewer.pressViewerKey(Key.DirectionDown)
         assertTrue(state.zoom.offsetY < 0f)
         assertEquals(pannedX, state.zoom.offsetX, 0f)
 
-        composeRule.onNodeWithTag("viewer-root").performKeyInput { pressKey(Key.DirectionCenter) }
+        viewer.pressViewerKey(Key.DirectionCenter)
         assertEquals(ZoomRules.fit(), state.zoom)
     }
 
@@ -247,18 +218,18 @@ class ViewerScreenTest {
             ),
         )
 
-        composeRule.onNodeWithTag("viewer-root").performKeyInput { pressKey(Key.DirectionRight) }
+        viewer.pressViewerKey(Key.DirectionRight)
         assertEquals(1, state.index)
         assertEquals(ZoomRules.fit(), state.zoom)
 
-        composeRule.runOnIdle {
+        viewer.updateOnIdle {
             state = state.copy(
                 // offsetX >= +maxX is the content's left edge: Left pages previous.
                 zoom = ZoomRules.zoomIn(ZoomRules.fit()).copy(offsetX = 10_000f),
             )
         }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("viewer-root").performKeyInput { pressKey(Key.DirectionLeft) }
+        viewer.settle()
+        viewer.pressViewerKey(Key.DirectionLeft)
         assertEquals(0, state.index)
         assertEquals(ZoomRules.fit(), state.zoom)
     }
@@ -267,7 +238,7 @@ class ViewerScreenTest {
     fun tappingTheSlideshowBackHintStopsWithoutClosing() {
         setScreen(initial = state.copy(slideshow = true, chromeVisible = false))
 
-        composeRule.onNodeWithTag("hint-Back").performClick()
+        viewer.clickHint("Back")
 
         assertFalse(state.slideshow)
         assertTrue(state.chromeVisible)
@@ -278,7 +249,7 @@ class ViewerScreenTest {
     fun poundDoesNotRotateAndLeavesZoomAlone() {
         setScreen(initial = state.copy(zoom = ZoomRules.zoomIn(ZoomRules.fit())))
 
-        assertTrue(controller.handleKey(HardwareKey.Pound))
+        assertTrue(viewer.handleHardwareKey(controller, HardwareKey.Pound))
         assertEquals(0, state.rotationQuarterTurns)
         // Opening Search is not a photo action; the zoom must survive it.
         assertEquals(2f, state.zoom.scale, 0f)
@@ -288,10 +259,10 @@ class ViewerScreenTest {
     fun rotateLivesInTheActionsMenu() {
         setScreen(initial = state.copy(zoom = ZoomRules.zoomIn(ZoomRules.fit())))
 
-        composeRule.onNodeWithTag("viewer-root").performKeyInput { pressKey(Key.Multiply) }
-        composeRule.onNodeWithText("6 Rotate").assertIsDisplayed()
-        composeRule.onNodeWithTag("viewer-actions-dialog").performKeyInput { pressKey(Key.Six) }
-        composeRule.runOnIdle {
+        viewer.pressViewerKey(Key.Multiply)
+        viewer.assertViewerTextDisplayed("6 Rotate")
+        viewer.pressActionsKey(Key.Six)
+        viewer.updateOnIdle {
             assertEquals(1, state.rotationQuarterTurns)
             assertEquals(ZoomRules.fit(), state.zoom)
         }
@@ -301,64 +272,64 @@ class ViewerScreenTest {
     fun hardwareCallTogglesSlideshowAndPoundStopsItFirst() {
         setScreen()
 
-        assertTrue(controller.handleKey(HardwareKey.Call))
+        assertTrue(viewer.handleHardwareKey(controller, HardwareKey.Call))
         assertTrue(state.slideshow)
         assertFalse(state.chromeVisible)
 
-        assertTrue(controller.handleKey(HardwareKey.Call))
+        assertTrue(viewer.handleHardwareKey(controller, HardwareKey.Call))
         assertFalse(state.slideshow)
         assertTrue(state.chromeVisible)
 
-        assertTrue(controller.handleKey(HardwareKey.Call))
-        assertTrue(controller.handleKey(HardwareKey.Pound))
+        assertTrue(viewer.handleHardwareKey(controller, HardwareKey.Call))
+        assertTrue(viewer.handleHardwareKey(controller, HardwareKey.Pound))
         assertFalse(state.slideshow)
         assertTrue(state.chromeVisible)
         assertEquals(0, state.rotationQuarterTurns)
         assertEquals(1, anyKeyCalls)
 
-        assertTrue(controller.handleKey(HardwareKey.Star))
-        composeRule.onNodeWithText("1 Favorite").assertIsDisplayed()
+        assertTrue(viewer.handleHardwareKey(controller, HardwareKey.Star))
+        viewer.assertViewerTextDisplayed("1 Favorite")
     }
 
     @Test
     fun hintsFollowFitZoomedAndSlideshowStates() {
         setScreen()
 
-        composeRule.onNodeWithTag("hint-←→").assertExists()
-        composeRule.onNodeWithTag("hint-↑").assertExists()
-        composeRule.onNodeWithTag("hint-#").assertExists()
-        composeRule.onNodeWithText("Search").assertIsDisplayed()
-        composeRule.onNodeWithTag("hint-Call").assertExists()
-        composeRule.onNodeWithTag("hint-Back").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-*").assertExists()
+        viewer.assertHintPresent("←→")
+        viewer.assertHintPresent("↑")
+        viewer.assertHintPresent("#")
+        viewer.assertViewerTextDisplayed("Search")
+        viewer.assertHintPresent("Call")
+        viewer.assertHintAbsent("Back")
+        viewer.assertHintPresent("*")
         // OK toggles chrome at fit; the zoomed branch relabels it Fit.
-        composeRule.onNodeWithTag("hint-OK").assertExists()
+        viewer.assertHintPresent("OK")
 
-        composeRule.onNodeWithTag("hint-↑").performClick()
+        viewer.clickHint("↑")
         assertEquals(2f, state.zoom.scale, 0f)
-        composeRule.onNodeWithTag("hint-OK").assertExists()
-        composeRule.onNodeWithTag("hint-D-pad").assertExists()
-        composeRule.onNodeWithTag("hint-*").assertExists()
-        composeRule.onNodeWithTag("hint-#").assertExists()
-        composeRule.onNodeWithText("Search").assertIsDisplayed()
-        composeRule.onNodeWithTag("hint-↑").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-Back").assertDoesNotExist()
+        viewer.assertHintPresent("OK")
+        viewer.assertHintPresent("D-pad")
+        viewer.assertHintPresent("*")
+        viewer.assertHintPresent("#")
+        viewer.assertViewerTextDisplayed("Search")
+        viewer.assertHintAbsent("↑")
+        viewer.assertHintAbsent("Back")
 
-        composeRule.onNodeWithTag("hint-OK").performClick()
+        viewer.clickHint("OK")
         assertEquals(ZoomRules.fit(), state.zoom)
 
-        composeRule.runOnIdle {
+        viewer.updateOnIdle {
             state = state.copy(slideshow = true, chromeVisible = false)
         }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("viewer-chrome").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-←→").assertExists()
-        composeRule.onNodeWithTag("hint-Call").assertExists()
-        composeRule.onNodeWithTag("hint-Back").assertExists()
-        composeRule.onNodeWithTag("hint-*").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
+        viewer.settle()
+        viewer.assertChromeAbsent()
+        viewer.assertHintPresent("←→")
+        viewer.assertHintPresent("Call")
+        viewer.assertHintPresent("Back")
+        viewer.assertHintAbsent("*")
+        viewer.assertHintAbsent("OK")
 
-        composeRule.onNodeWithTag("hint-Call").performClick()
+        viewer.clickHint("Call")
         assertFalse(state.slideshow)
         assertTrue(state.chromeVisible)
     }
@@ -369,64 +340,64 @@ class ViewerScreenTest {
         setScreen(initial = state.copy(isExternal = true))
 
         // External fit image: Item and Slideshow hints are hidden; remaining hints stay.
-        composeRule.onNodeWithTag("hint-←→").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-Call").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-OK").assertExists()
-        composeRule.onNodeWithTag("hint-↑").assertExists()
-        composeRule.onNodeWithTag("hint-#").assertExists()
-        composeRule.onNodeWithTag("hint-*").assertExists()
+        viewer.assertHintAbsent("←→")
+        viewer.assertHintAbsent("Call")
+        viewer.assertHintPresent("OK")
+        viewer.assertHintPresent("↑")
+        viewer.assertHintPresent("#")
+        viewer.assertHintPresent("*")
 
         // External zoomed image: Slideshow hint is hidden; remaining hints stay.
-        composeRule.runOnIdle {
+        viewer.updateOnIdle {
             state = state.copy(zoom = ZoomRules.zoomIn(ZoomRules.fit()))
         }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("hint-Call").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-←→").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-OK").assertExists()
-        composeRule.onNodeWithTag("hint-D-pad").assertExists()
-        composeRule.onNodeWithTag("hint-#").assertExists()
-        composeRule.onNodeWithTag("hint-*").assertExists()
+        viewer.settle()
+        viewer.assertHintAbsent("Call")
+        viewer.assertHintAbsent("←→")
+        viewer.assertHintPresent("OK")
+        viewer.assertHintPresent("D-pad")
+        viewer.assertHintPresent("#")
+        viewer.assertHintPresent("*")
 
         // External video: Item (↑↓) hint is hidden, Seek (←→) and remaining hints stay.
-        composeRule.runOnIdle {
+        viewer.updateOnIdle {
             state = state.copy(item = video, zoom = ZoomRules.fit())
         }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("hint-↑↓").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-Call").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-OK/Call").assertExists()
-        composeRule.onNodeWithTag("hint-←→").assertExists()
-        composeRule.onNodeWithTag("hint-#").assertExists()
-        composeRule.onNodeWithTag("hint-*").assertExists()
+        viewer.settle()
+        viewer.assertHintAbsent("↑↓")
+        viewer.assertHintAbsent("Call")
+        viewer.assertHintPresent("OK/Call")
+        viewer.assertHintPresent("←→")
+        viewer.assertHintPresent("#")
+        viewer.assertHintPresent("*")
 
         // Non-external still shows Item and Slideshow hints across video, fit, and zoomed.
-        composeRule.runOnIdle {
+        viewer.updateOnIdle {
             state = state.copy(isExternal = false)
         }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("hint-↑↓").assertExists()
-        composeRule.onNodeWithTag("hint-←→").assertExists()
+        viewer.settle()
+        viewer.assertHintPresent("↑↓")
+        viewer.assertHintPresent("←→")
 
-        composeRule.runOnIdle {
+        viewer.updateOnIdle {
             state = state.copy(item = items[0], zoom = ZoomRules.fit())
         }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("hint-←→").assertExists()
-        composeRule.onNodeWithTag("hint-Call").assertExists()
+        viewer.settle()
+        viewer.assertHintPresent("←→")
+        viewer.assertHintPresent("Call")
 
-        composeRule.runOnIdle {
+        viewer.updateOnIdle {
             state = state.copy(zoom = ZoomRules.zoomIn(ZoomRules.fit()))
         }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("hint-Call").assertExists()
+        viewer.settle()
+        viewer.assertHintPresent("Call")
     }
 
     @Test
     fun upWhileSlideshowStopsItThenZooms() {
         setScreen(initial = state.copy(slideshow = true, chromeVisible = false))
 
-        composeRule.onNodeWithTag("viewer-root").performKeyInput { pressKey(Key.DirectionUp) }
+        viewer.pressViewerKey(Key.DirectionUp)
 
         assertEquals(1, anyKeyCalls)
         assertFalse(state.slideshow)
@@ -437,7 +408,7 @@ class ViewerScreenTest {
     fun leftAndRightWhileSlideshowKeepItRunning() {
         setScreen(initial = state.copy(slideshow = true, chromeVisible = false))
 
-        composeRule.onNodeWithTag("viewer-root").performKeyInput { pressKey(Key.DirectionRight) }
+        viewer.pressViewerKey(Key.DirectionRight)
 
         assertEquals(0, anyKeyCalls)
         assertTrue(state.slideshow)
@@ -448,17 +419,11 @@ class ViewerScreenTest {
     fun backStopsSlideshowBeforeClosing() {
         setScreen(initial = state.copy(slideshow = true, chromeVisible = false))
 
-        composeRule.runOnUiThread {
-            composeRule.activity.onBackPressedDispatcher.onBackPressed()
-        }
-        composeRule.waitForIdle()
+        viewer.pressBack()
         assertFalse(state.slideshow)
         assertEquals(0, closeCalls)
 
-        composeRule.runOnUiThread {
-            composeRule.activity.onBackPressedDispatcher.onBackPressed()
-        }
-        composeRule.waitForIdle()
+        viewer.pressBack()
         assertEquals(1, closeCalls)
     }
 
@@ -466,81 +431,77 @@ class ViewerScreenTest {
     fun theChromeShowsTheNameAndDate() {
         setScreen()
 
-        composeRule.onNodeWithTag("viewer-image").assertExists()
-        composeRule.onNodeWithTag("viewer-chrome").assertIsDisplayed()
-        composeRule.onNodeWithText("Beach.jpg").assertIsDisplayed()
-        composeRule.onNodeWithText(Formatters.date(items[0].timelineAtEpochSec, clock))
-            .assertIsDisplayed()
+        viewer.assertPhotoPresent()
+        viewer.assertChromeDisplayed()
+        viewer.assertViewerTextDisplayed("Beach.jpg")
+        viewer.assertViewerTextDisplayed(Formatters.date(items[0].timelineAtEpochSec, clock))
     }
 
     @Test
     fun leavingTheScreenClearsTheHardwareOverride() {
         setScreen()
-        assertTrue(controller.handleKey(HardwareKey.Call))
+        assertTrue(viewer.handleHardwareKey(controller, HardwareKey.Call))
 
-        composeRule.runOnIdle { showViewer = false }
-        composeRule.waitForIdle()
+        viewer.removeViewer()
 
-        assertFalse(controller.handleKey(HardwareKey.Call))
+        assertFalse(viewer.handleHardwareKey(controller, HardwareKey.Call))
     }
 
     @Test
     fun starOpensTheViewerActionsWithFavoriteShareDeleteDetailsAndSlideshow() {
         setScreen()
-        composeRule.onNodeWithTag("hint-*").assertExists()
+        viewer.assertHintPresent("*")
 
-        composeRule.onNodeWithTag("viewer-root").performKeyInput { pressKey(Key.Multiply) }
+        viewer.pressViewerKey(Key.Multiply)
 
-        composeRule.onNodeWithTag("viewer-actions-dialog").assertIsFocused()
-        composeRule.onNodeWithText("1 Favorite").assertIsDisplayed()
-        composeRule.onNodeWithText("2 Share").assertIsDisplayed()
-        composeRule.onNodeWithText("3 Delete").assertIsDisplayed()
-        composeRule.onNodeWithText("4 Details").assertIsDisplayed()
-        composeRule.onNodeWithText("5 Slideshow").assertIsDisplayed()
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        viewer.assertActionsFocused()
+        viewer.assertViewerTextDisplayed("1 Favorite")
+        viewer.assertViewerTextDisplayed("2 Share")
+        viewer.assertViewerTextDisplayed("3 Delete")
+        viewer.assertViewerTextDisplayed("4 Details")
+        viewer.assertViewerTextDisplayed("5 Slideshow")
+        viewer.assertHintBarAbsent()
     }
 
     @Test
     fun actionsMenuRendersInCompositionWithAnExplicitCancelHint() {
         setScreen()
 
-        composeRule.onNodeWithTag("viewer-root").performKeyInput { pressKey(Key.Multiply) }
+        viewer.pressViewerKey(Key.Multiply)
 
-        val viewerRoot = composeRule.onNodeWithTag("viewer-root").fetchSemanticsNode().root
-        val menuRoot = composeRule.onNodeWithTag("viewer-actions-dialog").fetchSemanticsNode().root
-        assertSame(viewerRoot, menuRoot)
-        composeRule.onNodeWithText("Cancel").assertIsDisplayed()
+        viewer.assertActionsShareViewerCompositionRoot()
+        viewer.assertViewerTextDisplayed("Cancel")
     }
 
     @Test
     fun aFavoritePhotoShowsUnfavoriteAndTogglesIt() {
         setScreen(initial = state.copy(isFavorite = true))
 
-        composeRule.onNodeWithTag("viewer-root").performKeyInput { pressKey(Key.Multiply) }
-        composeRule.onNodeWithText("1 Unfavorite").assertIsDisplayed()
-        composeRule.onNodeWithTag("viewer-actions-dialog").performKeyInput { pressKey(Key.One) }
-        composeRule.waitForIdle()
+        viewer.pressViewerKey(Key.Multiply)
+        viewer.assertViewerTextDisplayed("1 Unfavorite")
+        viewer.pressActionsKey(Key.One)
+        viewer.settle()
 
         assertEquals(1, favoriteCalls)
         assertFalse(state.isFavorite)
-        composeRule.onNodeWithTag("viewer-actions-dialog").assertDoesNotExist()
+        viewer.assertActionsAbsent()
     }
 
     @Test
     fun shareDeleteAndDetailsRunForTheCurrentItem() {
         setScreen()
 
-        composeRule.onNodeWithTag("viewer-root").performKeyInput { pressKey(Key.Multiply) }
-        composeRule.onNodeWithTag("viewer-actions-dialog").performKeyInput { pressKey(Key.Two) }
-        composeRule.runOnIdle { assertEquals(listOf(items[0].uri), shared) }
+        viewer.pressViewerKey(Key.Multiply)
+        viewer.pressActionsKey(Key.Two)
+        viewer.updateOnIdle { assertEquals(listOf(items[0].uri), shared) }
 
-        composeRule.onNodeWithTag("viewer-root").performKeyInput { pressKey(Key.Multiply) }
-        composeRule.onNodeWithTag("viewer-actions-dialog").performKeyInput { pressKey(Key.Three) }
-        composeRule.runOnIdle { assertEquals(listOf(items[0].uri), deleted) }
+        viewer.pressViewerKey(Key.Multiply)
+        viewer.pressActionsKey(Key.Three)
+        viewer.updateOnIdle { assertEquals(listOf(items[0].uri), deleted) }
 
-        composeRule.onNodeWithTag("viewer-root").performKeyInput { pressKey(Key.Multiply) }
-        composeRule.onNodeWithTag("viewer-actions-dialog").performKeyInput { pressKey(Key.Four) }
-        composeRule.runOnIdle { assertEquals(listOf(items[0].uri), details) }
+        viewer.pressViewerKey(Key.Multiply)
+        viewer.pressActionsKey(Key.Four)
+        viewer.updateOnIdle { assertEquals(listOf(items[0].uri), details) }
     }
 
     @Test
@@ -548,21 +509,21 @@ class ViewerScreenTest {
         val video = items[0].copy(type = com.crowleysimon.gallery.domain.MediaType.VIDEO)
         setScreen(initial = state.copy(item = video))
 
-        composeRule.onNodeWithTag("viewer-root").performKeyInput { pressKey(Key.Multiply) }
+        viewer.pressViewerKey(Key.Multiply)
 
-        composeRule.onNodeWithText("1 Favorite").assertIsDisplayed()
-        composeRule.onNodeWithText("Slideshow").assertDoesNotExist()
+        viewer.assertViewerTextDisplayed("1 Favorite")
+        viewer.assertViewerTextAbsent("Slideshow")
     }
 
     @Test
     fun hardwareStarOpensTheOverlayAndCallAndPoundAreInertWhileItIsOpen() {
         setScreen()
-        composeRule.runOnIdle { assertTrue(controller.handleKey(HardwareKey.Star)) }
-        composeRule.onNodeWithTag("viewer-actions-dialog").assertIsDisplayed()
+        viewer.updateOnIdle { assertTrue(viewer.handleHardwareKey(controller, HardwareKey.Star)) }
+        viewer.assertActionsDisplayed()
 
-        composeRule.runOnIdle {
-            assertTrue(controller.handleKey(HardwareKey.Call))
-            assertTrue(controller.handleKey(HardwareKey.Pound))
+        viewer.updateOnIdle {
+            assertTrue(viewer.handleHardwareKey(controller, HardwareKey.Call))
+            assertTrue(viewer.handleHardwareKey(controller, HardwareKey.Pound))
         }
         assertFalse(state.slideshow)
         assertEquals(0, state.rotationQuarterTurns)
@@ -572,55 +533,51 @@ class ViewerScreenTest {
     @Test
     fun backDismissesTheActionsWithoutClosingTheViewer() {
         setScreen()
-        composeRule.onNodeWithTag("viewer-root").performKeyInput { pressKey(Key.Multiply) }
+        viewer.pressViewerKey(Key.Multiply)
 
-        composeRule.runOnUiThread {
-            composeRule.activity.onBackPressedDispatcher.onBackPressed()
-        }
-        composeRule.waitForIdle()
+        viewer.pressBack()
 
-        composeRule.onNodeWithTag("viewer-actions-dialog").assertDoesNotExist()
+        viewer.assertActionsAbsent()
         assertEquals(0, closeCalls)
-        composeRule.onNodeWithTag("viewer-root").assertIsDisplayed()
+        viewer.assertViewerDisplayed()
     }
 
     @Test
     fun starWhileSlideshowRunsStopsItBeforeOpeningTheMenu() {
         setScreen(initial = state.copy(slideshow = true, chromeVisible = false))
 
-        composeRule.onNodeWithTag("viewer-root").performKeyInput { pressKey(Key.Multiply) }
+        viewer.pressViewerKey(Key.Multiply)
 
         assertFalse(state.slideshow)
         assertEquals(1, anyKeyCalls)
-        composeRule.onNodeWithText("1 Favorite").assertIsDisplayed()
+        viewer.assertViewerTextDisplayed("1 Favorite")
     }
 
     @Test
     fun theScreenStaysOnWhileSlideshowRunsAndClearsOnStopOrDisposal() {
         setScreen()
-        composeRule.runOnIdle { assertFalse(localView!!.keepScreenOn) }
+        assertFalse(viewer.isKeepingScreenOn())
 
-        composeRule.runOnIdle {
+        viewer.updateOnIdle {
             state = state.copy(slideshow = true, chromeVisible = false)
         }
-        composeRule.waitForIdle()
-        composeRule.runOnIdle { assertTrue(localView!!.keepScreenOn) }
+        viewer.settle()
+        assertTrue(viewer.isKeepingScreenOn())
 
-        composeRule.runOnIdle {
+        viewer.updateOnIdle {
             state = state.copy(slideshow = false, chromeVisible = true)
         }
-        composeRule.waitForIdle()
-        composeRule.runOnIdle { assertFalse(localView!!.keepScreenOn) }
+        viewer.settle()
+        assertFalse(viewer.isKeepingScreenOn())
 
-        composeRule.runOnIdle {
+        viewer.updateOnIdle {
             state = state.copy(slideshow = true, chromeVisible = false)
         }
-        composeRule.waitForIdle()
-        composeRule.runOnIdle { assertTrue(localView!!.keepScreenOn) }
+        viewer.settle()
+        assertTrue(viewer.isKeepingScreenOn())
 
-        composeRule.runOnIdle { showViewer = false }
-        composeRule.waitForIdle()
-        composeRule.runOnIdle { assertFalse(localView!!.keepScreenOn) }
+        viewer.removeViewer()
+        assertFalse(viewer.isKeepingScreenOn())
     }
 }
 
@@ -628,7 +585,7 @@ class ViewerScreenTest {
 @Config(sdk = [34])
 class ViewerRouteSlideshowLifecycleTest {
     @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val viewer = ViewerRobot()
 
     @get:Rule
     val main = MainDispatcherRule()
@@ -670,42 +627,31 @@ class ViewerRouteSlideshowLifecycleTest {
         )
         val viewModel = createViewModel(items)
         val controller = AppController(Navigator())
-        var localView: View? = null
+        viewer.showSlideshowRoute(
+            screen = Screen.Viewer(
+                uri = items[0].uri,
+                source = ViewerSource.photos(),
+                startSlideshow = true,
+            ),
+            controller = controller,
+            owner = owner,
+            viewModel = viewModel,
+            captureHostView = true,
+        )
 
-        composeRule.setContent {
-            localView = LocalView.current
-            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                GalleryTheme {
-                    ViewerRoute(
-                        screen = Screen.Viewer(
-                            uri = items[0].uri,
-                            source = ViewerSource.photos(),
-                            startSlideshow = true,
-                        ),
-                        controller = controller,
-                        onClose = {},
-                        onShare = {},
-                        onDelete = {},
-                        onDetails = {},
-                        viewModel = viewModel,
-                    )
-                }
-            }
-        }
-
-        composeRule.waitUntil(5_000L) {
+        viewer.waitUntil(5_000L) {
             main.testDispatcher.scheduler.runCurrent()
             viewModel.state.value.slideshow
         }
-        composeRule.waitForIdle()
+        viewer.settle()
         assertEquals(0, viewModel.state.value.index)
-        composeRule.runOnIdle { assertTrue(localView!!.keepScreenOn) }
+        assertTrue(viewer.isKeepingScreenOn())
 
-        composeRule.runOnIdle {
+        viewer.updateOnIdle {
             // Lifecycle has no STOPPED state: CREATED is the state after ON_STOP.
             owner.lifecycle.currentState = Lifecycle.State.CREATED
         }
-        composeRule.waitForIdle()
+        viewer.settle()
 
         assertFalse(viewModel.state.value.slideshow)
         assertTrue(viewModel.state.value.chromeVisible)
@@ -715,11 +661,11 @@ class ViewerRouteSlideshowLifecycleTest {
         assertEquals(0, viewModel.state.value.index)
 
         // Returning to the foreground resumes state collection and clears keepScreenOn.
-        composeRule.runOnIdle {
+        viewer.updateOnIdle {
             owner.lifecycle.currentState = Lifecycle.State.RESUMED
         }
-        composeRule.waitForIdle()
-        composeRule.runOnIdle { assertFalse(localView!!.keepScreenOn) }
+        viewer.settle()
+        assertFalse(viewer.isKeepingScreenOn())
     }
 
     @Test
@@ -729,36 +675,28 @@ class ViewerRouteSlideshowLifecycleTest {
         val viewModel = createViewModel(items)
         val controller = AppController(Navigator())
 
-        composeRule.setContent {
-            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                GalleryTheme {
-                    ViewerRoute(
-                        screen = Screen.Viewer(
-                            uri = items[0].uri,
-                            source = ViewerSource.photos(),
-                        ),
-                        controller = controller,
-                        onClose = {},
-                        onShare = {},
-                        onDelete = {},
-                        onDetails = {},
-                        viewModel = viewModel,
-                    )
-                }
-            }
-        }
+        viewer.showSlideshowRoute(
+            screen = Screen.Viewer(
+                uri = items[0].uri,
+                source = ViewerSource.photos(),
+            ),
+            controller = controller,
+            owner = owner,
+            viewModel = viewModel,
+            captureHostView = false,
+        )
 
-        composeRule.waitUntil(5_000L) {
+        viewer.waitUntil(5_000L) {
             main.testDispatcher.scheduler.runCurrent()
             !viewModel.state.value.loading
         }
         viewModel.toggleChrome()
         assertFalse(viewModel.state.value.chromeVisible)
 
-        composeRule.runOnIdle {
+        viewer.updateOnIdle {
             owner.lifecycle.currentState = Lifecycle.State.CREATED
         }
-        composeRule.waitForIdle()
+        viewer.settle()
 
         assertFalse(viewModel.state.value.slideshow)
         assertFalse(viewModel.state.value.chromeVisible)

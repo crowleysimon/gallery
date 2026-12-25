@@ -1,31 +1,15 @@
 package com.crowleysimon.gallery.ui.screens.viewer
 
-import androidx.activity.ComponentActivity
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.crowleysimon.gallery.data.FavoritesRepository
 import com.crowleysimon.gallery.data.DeleteCoordinator
 import com.crowleysimon.gallery.data.MediaRepository
@@ -44,11 +28,11 @@ import com.crowleysimon.gallery.testing.FakeVideoPlayer
 import com.crowleysimon.gallery.testing.FakeVideoPlayerFactory
 import com.crowleysimon.gallery.testing.MainDispatcherRule
 import com.crowleysimon.gallery.testing.galleryItem
+import com.crowleysimon.gallery.testing.robots.viewer.VideoViewerRobot
 import com.crowleysimon.gallery.ui.nav.AppController
 import com.crowleysimon.gallery.ui.nav.HardwareKey
 import com.crowleysimon.gallery.ui.nav.Navigator
 import com.crowleysimon.gallery.ui.nav.Screen
-import com.crowleysimon.gallery.ui.theme.GalleryTheme
 import com.crowleysimon.gallery.viewerForGridCall
 import java.io.File
 import java.time.Clock
@@ -547,7 +531,7 @@ class VideoModeViewModelTest {
 @Config(sdk = [34])
 class VideoModeScreenTest {
     @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val videoViewer = VideoViewerRobot()
 
     private val item = video(0, name = "Clip.mp4")
     private val fakePlayer = FakeVideoPlayer(durationMs = 65_000).also {
@@ -567,9 +551,7 @@ class VideoModeScreenTest {
             video = fakePlayer.state.value,
         ),
     )
-    private var showViewer by mutableStateOf(true)
     private lateinit var controller: AppController
-    private var localView: android.view.View? = null
 
     private var toggleCalls = 0
     private var nextCalls = 0
@@ -579,68 +561,54 @@ class VideoModeScreenTest {
 
     private fun setScreen(initial: ViewerUiState = state) {
         state = initial
-        showViewer = true
         controller = AppController(Navigator())
-        composeRule.setContent {
-            localView = LocalView.current
-            GalleryTheme {
-                if (showViewer) {
-                    ViewerScreen(
-                        state = state,
-                        callbacks = ViewerCallbacks(
-                            close = { closeCalls++ },
-                            next = { nextCalls++ },
-                            previous = { previousCalls++ },
-                            toggleZoom = {},
-                            pan = { _, _, _, _, _, _ -> },
-                            rotate = {
-                                state = state.copy(
-                                    rotationQuarterTurns = (state.rotationQuarterTurns + 1) % 4,
-                                )
-                            },
-                            toggleChrome = { state = state.copy(chromeVisible = !state.chromeVisible) },
-                            toggleSlideshow = {},
-                            toggleFavorite = {},
-                            onAnyKey = {},
-                            togglePlayPause = {
-                                toggleCalls++
-                                fakePlayer.toggle()
-                                state = state.copy(video = fakePlayer.state.value)
-                            },
-                            seekBy = { delta ->
-                                seeks += delta
-                                fakePlayer.seekBy(delta)
-                                state = state.copy(video = fakePlayer.state.value)
-                            },
-                            onShare = {},
-                            onDelete = {},
-                            onDetails = {},
-                        ),
-                        controller = controller,
-                        videoSurface = { modifier ->
-                            Box(modifier = modifier.testTag("video-surface"))
-                        },
+        videoViewer.showVideo(
+            state = { state },
+            callbacks = ViewerCallbacks(
+                close = { closeCalls++ },
+                next = { nextCalls++ },
+                previous = { previousCalls++ },
+                toggleZoom = {},
+                pan = { _, _, _, _, _, _ -> },
+                rotate = {
+                    state = state.copy(
+                        rotationQuarterTurns = (state.rotationQuarterTurns + 1) % 4,
                     )
-                }
-            }
-        }
-        composeRule.waitForIdle()
+                },
+                toggleChrome = { state = state.copy(chromeVisible = !state.chromeVisible) },
+                toggleSlideshow = {},
+                toggleFavorite = {},
+                onAnyKey = {},
+                togglePlayPause = {
+                    toggleCalls++
+                    fakePlayer.toggle()
+                    state = state.copy(video = fakePlayer.state.value)
+                },
+                seekBy = { delta ->
+                    seeks += delta
+                    fakePlayer.seekBy(delta)
+                    state = state.copy(video = fakePlayer.state.value)
+                },
+                onShare = {},
+                onDelete = {},
+                onDetails = {},
+            ),
+            controller = controller,
+        )
     }
 
     @Test
     fun okAndCallBothTogglePlayback() {
         setScreen()
-        composeRule.onNodeWithTag("viewer-root").assertIsFocused()
-        composeRule.onNodeWithTag("video-surface").assertIsDisplayed()
-        composeRule.onNodeWithTag("viewer-image").assertDoesNotExist()
+        videoViewer.assertViewerFocused()
+        videoViewer.assertVideoSurfaceDisplayed()
+        videoViewer.assertPhotoAbsent()
 
-        composeRule.onNodeWithTag("viewer-root").performKeyInput {
-            pressKey(Key.DirectionCenter)
-        }
+        videoViewer.pressViewerKey(Key.DirectionCenter)
         assertEquals(1, toggleCalls)
         assertTrue(fakePlayer.state.value.isPlaying)
 
-        assertTrue(controller.handleKey(HardwareKey.Call))
+        assertTrue(videoViewer.handleHardwareKey(controller, HardwareKey.Call))
         assertEquals(2, toggleCalls)
         assertFalse(fakePlayer.state.value.isPlaying)
     }
@@ -649,12 +617,8 @@ class VideoModeScreenTest {
     fun leftAndRightSeekExactlyTenSeconds() {
         setScreen()
 
-        composeRule.onNodeWithTag("viewer-root").performKeyInput {
-            pressKey(Key.DirectionLeft)
-        }
-        composeRule.onNodeWithTag("viewer-root").performKeyInput {
-            pressKey(Key.DirectionRight)
-        }
+        videoViewer.pressViewerKey(Key.DirectionLeft)
+        videoViewer.pressViewerKey(Key.DirectionRight)
 
         assertEquals(listOf(-10_000L, 10_000L), seeks)
         assertTrue(fakePlayer.calls.contains("seekBy:-10000"))
@@ -665,12 +629,8 @@ class VideoModeScreenTest {
     fun upAndDownNavigateVideos() {
         setScreen()
 
-        composeRule.onNodeWithTag("viewer-root").performKeyInput {
-            pressKey(Key.DirectionUp)
-        }
-        composeRule.onNodeWithTag("viewer-root").performKeyInput {
-            pressKey(Key.DirectionDown)
-        }
+        videoViewer.pressViewerKey(Key.DirectionUp)
+        videoViewer.pressViewerKey(Key.DirectionDown)
 
         assertEquals(1, previousCalls)
         assertEquals(1, nextCalls)
@@ -680,11 +640,11 @@ class VideoModeScreenTest {
     fun poundIsConsumedOnVideoAndRotatesNothing() {
         setScreen()
 
-        assertTrue(controller.handleKey(HardwareKey.Pound))
+        assertTrue(videoViewer.handleHardwareKey(controller, HardwareKey.Pound))
         assertEquals(0, state.rotationQuarterTurns)
 
         // The preview key path has the same answer: consumed, no rotation.
-        composeRule.onNodeWithTag("viewer-root").performKeyInput { pressKey(Key.Pound) }
+        videoViewer.pressViewerKey(Key.Pound)
         assertEquals(0, state.rotationQuarterTurns)
     }
 
@@ -692,18 +652,15 @@ class VideoModeScreenTest {
     fun openingViewerActionsDoesNotReleaseTheVideoPlayer() {
         setScreen()
 
-        composeRule.runOnIdle { assertTrue(controller.handleKey(HardwareKey.Star)) }
-        composeRule.onNodeWithText("1 Favorite").assertIsDisplayed()
-        composeRule.onNodeWithTag("video-transport").assertDoesNotExist()
+        videoViewer.updateOnIdle { assertTrue(videoViewer.handleHardwareKey(controller, HardwareKey.Star)) }
+        videoViewer.assertViewerTextDisplayed("1 Favorite")
+        videoViewer.assertTransportAbsent()
         assertFalse(fakePlayer.released)
 
-        composeRule.runOnUiThread {
-            composeRule.activity.onBackPressedDispatcher.onBackPressed()
-        }
-        composeRule.waitForIdle()
+        videoViewer.pressBack()
 
-        composeRule.onNodeWithText("1 Favorite").assertDoesNotExist()
-        composeRule.onNodeWithTag("video-transport").assertIsDisplayed()
+        videoViewer.assertViewerTextAbsent("1 Favorite")
+        videoViewer.assertTransportDisplayed()
         assertFalse(fakePlayer.released)
     }
 
@@ -711,38 +668,35 @@ class VideoModeScreenTest {
     fun theTransportShowsPositionDurationAndContextualHints() {
         setScreen()
 
-        composeRule.onNodeWithTag("video-transport").assertIsDisplayed()
-        composeRule.onNodeWithText("0:00 / 1:05").assertIsDisplayed()
-        composeRule.onNodeWithTag("hint-OK/Call").assertExists()
-        composeRule.onNodeWithTag("hint-←→").assertExists()
-        composeRule.onNodeWithTag("hint-↑↓").assertExists()
-        composeRule.onNodeWithTag("hint-*").assertExists()
-        composeRule.onNodeWithTag("hint-Back").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-#").assertExists()
-        composeRule.onNodeWithText("Search").assertIsDisplayed()
-        composeRule.onNodeWithTag("hint-Call").assertDoesNotExist()
+        videoViewer.assertTransportDisplayed()
+        videoViewer.assertPositionDurationDisplayed("0:00 / 1:05")
+        videoViewer.assertHintPresent("OK/Call")
+        videoViewer.assertHintPresent("←→")
+        videoViewer.assertHintPresent("↑↓")
+        videoViewer.assertHintPresent("*")
+        videoViewer.assertHintAbsent("Back")
+        videoViewer.assertHintPresent("#")
+        videoViewer.assertViewerTextDisplayed("Search")
+        videoViewer.assertHintAbsent("Call")
 
-        composeRule.runOnIdle {
+        videoViewer.updateOnIdle {
             fakePlayer.setPosition(5_000)
             state = state.copy(video = fakePlayer.state.value)
         }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("0:05 / 1:05").assertIsDisplayed()
+        videoViewer.settle()
+        videoViewer.assertPositionDurationDisplayed("0:05 / 1:05")
 
-        composeRule.onNodeWithTag("hint-OK/Call").performClick()
+        videoViewer.clickHint("OK/Call")
         assertEquals(1, toggleCalls)
         assertTrue(fakePlayer.state.value.isPlaying)
 
-        composeRule.onNodeWithTag("hint-←→").performClick()
+        videoViewer.clickHint("←→")
         assertEquals(listOf(10_000L), seeks)
 
-        composeRule.onNodeWithTag("hint-↑↓").performClick()
+        videoViewer.clickHint("↑↓")
         assertEquals(1, nextCalls)
 
-        composeRule.runOnUiThread {
-            composeRule.activity.onBackPressedDispatcher.onBackPressed()
-        }
-        composeRule.waitForIdle()
+        videoViewer.pressBack()
         assertEquals(1, closeCalls)
     }
 
@@ -754,17 +708,17 @@ class VideoModeScreenTest {
             ),
         )
 
-        composeRule.onNodeWithTag("video-transport").assertIsDisplayed()
-        composeRule.onNodeWithText("0:00 / 0:00").assertIsDisplayed()
+        videoViewer.assertTransportDisplayed()
+        videoViewer.assertPositionDurationDisplayed("0:00 / 0:00")
     }
 
     @Test
     fun hiddenChromeCannotHideTheVideoTransport() {
         setScreen(state.copy(chromeVisible = false))
 
-        composeRule.onNodeWithTag("video-transport").assertIsDisplayed()
-        composeRule.onNodeWithTag("viewer-chrome").assertIsDisplayed()
-        composeRule.onNodeWithTag("hint-OK/Call").assertExists()
+        videoViewer.assertTransportDisplayed()
+        videoViewer.assertChromeDisplayed()
+        videoViewer.assertHintPresent("OK/Call")
     }
 
     @Test
@@ -778,9 +732,9 @@ class VideoModeScreenTest {
                 ),
             ),
         )
-        composeRule.onNodeWithText("Pause").assertExists()
+        videoViewer.assertPlaybackLabelPresent("Pause")
 
-        composeRule.runOnIdle {
+        videoViewer.updateOnIdle {
             state = state.copy(
                 video = state.video.copy(
                     ended = true,
@@ -789,43 +743,40 @@ class VideoModeScreenTest {
                 ),
             )
         }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Play").assertExists()
+        videoViewer.settle()
+        videoViewer.assertPlaybackLabelPresent("Play")
     }
 
     @Test
     fun aPlayerErrorShowsAnHonestMessageAndTheItemStaysNavigable() {
         setScreen(state.copy(video = fakePlayer.state.value.copy(error = true)))
 
-        composeRule.onNodeWithTag("video-error").assertIsDisplayed()
-        composeRule.onNodeWithTag("video-transport").assertIsDisplayed()
+        videoViewer.assertVideoErrorDisplayed()
+        videoViewer.assertTransportDisplayed()
 
-        composeRule.onNodeWithTag("viewer-root").performKeyInput {
-            pressKey(Key.DirectionDown)
-        }
+        videoViewer.pressViewerKey(Key.DirectionDown)
         assertEquals(1, nextCalls)
     }
 
     @Test
     fun theScreenStaysOnOnlyWhileTheVideoPlaysAndStopsOnDisposal() {
         setScreen(state.copy(video = fakePlayer.state.value.copy(isPlaying = true)))
-        composeRule.runOnIdle { assertTrue(localView!!.keepScreenOn) }
+        assertTrue(videoViewer.isKeepingScreenOn())
 
-        composeRule.runOnIdle {
+        videoViewer.updateOnIdle {
             state = state.copy(video = state.video.copy(isPlaying = false))
         }
-        composeRule.waitForIdle()
-        composeRule.runOnIdle { assertFalse(localView!!.keepScreenOn) }
+        videoViewer.settle()
+        assertFalse(videoViewer.isKeepingScreenOn())
 
-        composeRule.runOnIdle {
+        videoViewer.updateOnIdle {
             state = state.copy(video = state.video.copy(isPlaying = true))
         }
-        composeRule.waitForIdle()
-        composeRule.runOnIdle { assertTrue(localView!!.keepScreenOn) }
+        videoViewer.settle()
+        assertTrue(videoViewer.isKeepingScreenOn())
 
-        composeRule.runOnIdle { showViewer = false }
-        composeRule.waitForIdle()
-        composeRule.runOnIdle { assertFalse(localView!!.keepScreenOn) }
+        videoViewer.removeViewer()
+        assertFalse(videoViewer.isKeepingScreenOn())
     }
 }
 
@@ -833,7 +784,7 @@ class VideoModeScreenTest {
 @Config(sdk = [34])
 class VideoModeRouteTest {
     @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val videoViewer = VideoViewerRobot()
 
     @get:Rule
     val main = MainDispatcherRule()
@@ -866,32 +817,19 @@ class VideoModeRouteTest {
             deleteCoordinator = DeleteCoordinator(FakeMediaDeleter()),
             messageStore = MessageStore(),
         )
-        var show by mutableStateOf(true)
         val controller = AppController(Navigator())
+        videoViewer.showVideoRoute(
+            screen = Screen.Viewer(
+                uri = item.uri,
+                source = ViewerSource.photos(),
+                autoplayVideo = true,
+            ),
+            controller = controller,
+            owner = owner,
+            viewModel = viewModel,
+        )
 
-        composeRule.setContent {
-            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                GalleryTheme {
-                    if (show) {
-                        ViewerRoute(
-                            screen = Screen.Viewer(
-                                uri = item.uri,
-                                source = ViewerSource.photos(),
-                                autoplayVideo = true,
-                            ),
-                            controller = controller,
-                            onClose = {},
-                            onShare = {},
-                            onDelete = {},
-                            onDetails = {},
-                            viewModel = viewModel,
-                        )
-                    }
-                }
-            }
-        }
-
-        composeRule.waitUntil(5_000L) {
+        videoViewer.waitUntil(5_000L) {
             main.testDispatcher.scheduler.advanceUntilIdle()
             viewModel.currentVideoPlayer.value != null
         }
@@ -900,16 +838,15 @@ class VideoModeRouteTest {
         assertTrue(player.state.value.isPlaying)
         val pausesBeforeStop = player.calls.count { it == "pause" }
 
-        composeRule.runOnIdle {
+        videoViewer.updateOnIdle {
             // Lifecycle has no STOPPED state: CREATED is the state after ON_STOP.
             owner.lifecycle.currentState = Lifecycle.State.CREATED
         }
-        composeRule.waitForIdle()
+        videoViewer.settle()
         assertTrue(player.calls.count { it == "pause" } > pausesBeforeStop)
         assertEquals(0, player.releaseCount)
 
-        composeRule.runOnIdle { show = false }
-        composeRule.waitForIdle()
+        videoViewer.removeVideoRoute()
 
         assertEquals(1, player.releaseCount)
         assertNull(viewModel.currentVideoPlayer.value)

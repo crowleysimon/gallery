@@ -1,17 +1,8 @@
 package com.crowleysimon.gallery.ui.screens.settings
 
-import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
@@ -23,6 +14,7 @@ import com.crowleysimon.gallery.domain.HintBarStyle
 import com.crowleysimon.gallery.domain.MediaFilter
 import com.crowleysimon.gallery.domain.SortOrder
 import com.crowleysimon.gallery.testing.MainDispatcherRule
+import com.crowleysimon.gallery.testing.robots.settings.SettingsRobot
 import com.crowleysimon.gallery.ui.theme.GalleryTheme
 import java.io.File
 import java.util.UUID
@@ -154,7 +146,7 @@ class SettingsViewModelTest {
 @Config(sdk = [34])
 class SettingsScreenTest {
     @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val robot = SettingsRobot()
 
     private var state by mutableStateOf(SettingsUiState())
     private var closeCalls = 0
@@ -164,7 +156,7 @@ class SettingsScreenTest {
 
     private fun setScreen(initial: SettingsUiState = SettingsUiState()) {
         state = initial
-        composeRule.setContent {
+        robot.show {
             GalleryTheme {
                 SettingsScreen(
                     state = state,
@@ -219,83 +211,76 @@ class SettingsScreenTest {
                 )
             }
         }
-        composeRule.waitForIdle()
     }
 
     @Test
     fun allRowsShowTheirCurrentValues() {
         setScreen()
 
-        fun down() {
-            composeRule.onNodeWithTag("settings-list")
-                .performKeyInput { pressKey(Key.DirectionDown) }
-        }
+        robot.assertRowDisplayed("Grid columns")
+        robot.assertAdjustmentHintExists()
+        robot.assertOkHintAbsent()
+        robot.assertBackHintAbsent()
 
-        composeRule.onNodeWithText("Grid columns", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithTag("hint-◀▶").assertExists()
-        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-Back").assertDoesNotExist()
+        robot.moveDown()
+        robot.assertRowDisplayed("Slideshow interval")
+        robot.assertRowDisplayed("5 s")
 
-        down()
-        composeRule.onNodeWithText("Slideshow interval", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("5 s", substring = true).assertIsDisplayed()
+        robot.moveDown()
+        robot.assertRowDisplayed("Sort")
+        robot.assertRowDisplayed("Newest first")
 
-        down()
-        composeRule.onNodeWithText("Sort", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Newest first", substring = true).assertIsDisplayed()
+        robot.moveDown()
+        robot.assertRowDisplayed("Filter")
+        robot.assertRowDisplayed("All")
 
-        down()
-        composeRule.onNodeWithText("Filter", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("All", substring = true).assertIsDisplayed()
+        robot.moveDown()
+        robot.assertRowDisplayed("Hint bar")
+        robot.assertRowDisplayed("Full")
 
-        down()
-        composeRule.onNodeWithText("Hint bar", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Full", substring = true).assertIsDisplayed()
+        robot.moveDown()
+        robot.assertRowDisplayed("Photo & video access")
+        robot.assertRowDisplayed("Not requested")
+        robot.assertHintBarAbsent()
 
-        down()
-        composeRule.onNodeWithText("Photo & video access", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Not requested", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        robot.moveDown()
+        robot.assertRowDisplayed("Open app settings")
+        robot.assertHintBarAbsent()
 
-        down()
-        composeRule.onNodeWithText("Open app settings", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        robot.moveDown()
+        robot.assertRowDisplayed("About")
 
-        down()
-        composeRule.onNodeWithText("About", substring = true).assertIsDisplayed()
+        robot.moveDown()
+        robot.assertRowDisplayed("Privacy")
+        robot.assertRowDisplayed("Photos and videos stay on this device.")
 
-        down()
-        composeRule.onNodeWithText("Privacy", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Photos and videos stay on this device.", substring = true)
-            .assertIsDisplayed()
-
-        down()
-        composeRule.onNodeWithText("Version", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText(BuildConfig.VERSION_NAME, substring = true).assertIsDisplayed()
+        robot.moveDown()
+        robot.assertRowDisplayed("Version")
+        robot.assertRowDisplayed(BuildConfig.VERSION_NAME)
     }
 
     @Test
     fun rightAndOkCycleTheSelectedValueAndLeftGoesBack() {
         setScreen()
 
-        composeRule.onNodeWithTag("settings-list").performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.runOnIdle { assertEquals(2, state.gridColumns) }
-        composeRule.runOnIdle { assertEquals(listOf("columns:1"), adjustments) }
-        composeRule.onNodeWithText("2").assertIsDisplayed()
+        robot.adjustSelectedRight()
+        robot.onIdle { assertEquals(2, state.gridColumns) }
+        robot.onIdle { assertEquals(listOf("columns:1"), adjustments) }
+        robot.assertExactValueDisplayed("2")
 
-        composeRule.onNodeWithTag("settings-list").performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.runOnIdle { assertEquals(3, state.gridColumns) }
-        composeRule.onNodeWithText("3").assertIsDisplayed()
+        robot.adjustSelectedWithOk()
+        robot.onIdle { assertEquals(3, state.gridColumns) }
+        robot.assertExactValueDisplayed("3")
 
-        composeRule.onNodeWithTag("settings-list").performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.runOnIdle { assertEquals(2, state.gridColumns) }
-        composeRule.runOnIdle {
+        robot.adjustSelectedLeft()
+        robot.onIdle { assertEquals(2, state.gridColumns) }
+        robot.onIdle {
             assertEquals(listOf("columns:1", "columns:1", "columns:-1"), adjustments)
         }
 
-        composeRule.onNodeWithTag("settings-list").performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onNodeWithTag("settings-list").performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.runOnIdle { assertEquals(10, state.slideshowSeconds) }
+        robot.moveDown()
+        robot.adjustSelectedWithOk()
+        robot.onIdle { assertEquals(10, state.slideshowSeconds) }
     }
 
     @Test
@@ -303,25 +288,24 @@ class SettingsScreenTest {
         setScreen()
 
         repeat(2) {
-            composeRule.onNodeWithTag("settings-list")
-                .performKeyInput { pressKey(Key.DirectionDown) }
+            robot.moveDown()
         }
-        composeRule.onNodeWithTag("settings-list").performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.runOnIdle { assertEquals(SortOrder.OLDEST, state.sort) }
+        robot.adjustSelectedRight()
+        robot.onIdle { assertEquals(SortOrder.OLDEST, state.sort) }
 
-        composeRule.onNodeWithTag("settings-list").performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onNodeWithTag("settings-list").performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.runOnIdle { assertEquals(MediaFilter.IMAGES, state.filter) }
+        robot.moveDown()
+        robot.adjustSelectedRight()
+        robot.onIdle { assertEquals(MediaFilter.IMAGES, state.filter) }
 
-        composeRule.onNodeWithTag("settings-list").performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onNodeWithTag("settings-list").performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.runOnIdle { assertEquals(HintBarStyle.COMPACT, state.hintBarStyle) }
-        composeRule.onNodeWithText("Compact", substring = true).assertIsDisplayed()
+        robot.moveDown()
+        robot.adjustSelectedRight()
+        robot.onIdle { assertEquals(HintBarStyle.COMPACT, state.hintBarStyle) }
+        robot.assertRowDisplayed("Compact")
 
-        composeRule.onNodeWithTag("settings-list").performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.runOnIdle { assertEquals(HintBarStyle.OFF, state.hintBarStyle) }
-        composeRule.onNodeWithTag("settings-list").performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.runOnIdle { assertEquals(HintBarStyle.FULL, state.hintBarStyle) }
+        robot.adjustSelectedRight()
+        robot.onIdle { assertEquals(HintBarStyle.OFF, state.hintBarStyle) }
+        robot.adjustSelectedRight()
+        robot.onIdle { assertEquals(HintBarStyle.FULL, state.hintBarStyle) }
     }
 
     @Test
@@ -329,51 +313,48 @@ class SettingsScreenTest {
         setScreen(SettingsUiState(access = AccessState.Partial))
 
         repeat(5) {
-            composeRule.onNodeWithTag("settings-list")
-                .performKeyInput { pressKey(Key.DirectionDown) }
+            robot.moveDown()
         }
-        composeRule.onNodeWithText("Selected items only", substring = true).assertIsDisplayed()
+        robot.assertRowDisplayed("Selected items only")
 
-        composeRule.onNodeWithTag("settings-list").performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onNodeWithText("Select more", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Select more", substring = true).performClick()
-        composeRule.runOnIdle { assertEquals(1, requestAccessCalls) }
+        robot.moveDown()
+        robot.assertRowDisplayed("Select more")
+        robot.clickSelectMore()
+        robot.onIdle { assertEquals(1, requestAccessCalls) }
 
-        composeRule.onNodeWithTag("settings-list").performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onNodeWithText("Open app settings", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Open app settings", substring = true).performClick()
-        composeRule.runOnIdle { assertEquals(1, openSettingsCalls) }
+        robot.moveDown()
+        robot.assertRowDisplayed("Open app settings")
+        robot.clickOpenAppSettings()
+        robot.onIdle { assertEquals(1, openSettingsCalls) }
     }
 
     @Test
     fun deniedAndNotRequestedOfferAppSettingsOnly() {
         setScreen(SettingsUiState(access = AccessState.Denied))
         repeat(5) {
-            composeRule.onNodeWithTag("settings-list")
-                .performKeyInput { pressKey(Key.DirectionDown) }
+            robot.moveDown()
         }
-        composeRule.onNodeWithText("No access", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Select more", substring = true).assertDoesNotExist()
+        robot.assertRowDisplayed("No access")
+        robot.assertSelectMoreAbsent()
 
-        composeRule.onNodeWithTag("settings-list").performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onNodeWithText("Open app settings", substring = true).assertIsDisplayed()
+        robot.moveDown()
+        robot.assertRowDisplayed("Open app settings")
 
         state = SettingsUiState(access = AccessState.NotRequested)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Not requested", substring = true).assertIsDisplayed()
+        robot.waitForIdle()
+        robot.assertRowDisplayed("Not requested")
     }
 
     @Test
     fun fullAccessShowsTheStateWithoutDeadActionRows() {
         setScreen(SettingsUiState(access = AccessState.Full))
         repeat(5) {
-            composeRule.onNodeWithTag("settings-list")
-                .performKeyInput { pressKey(Key.DirectionDown) }
+            robot.moveDown()
         }
 
-        composeRule.onNodeWithText("Full access", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Open app settings", substring = true).assertDoesNotExist()
-        composeRule.onNodeWithText("Select more", substring = true).assertDoesNotExist()
+        robot.assertRowDisplayed("Full access")
+        robot.assertOpenAppSettingsAbsent()
+        robot.assertSelectMoreAbsent()
     }
 
     @Test
@@ -381,27 +362,23 @@ class SettingsScreenTest {
         setScreen(SettingsUiState(access = AccessState.Partial))
 
         repeat(5) {
-            composeRule.onNodeWithTag("settings-list")
-                .performKeyInput { pressKey(Key.DirectionDown) }
+            robot.moveDown()
         }
         // Access detail row: read-only, no non-obvious shortcuts.
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        robot.assertHintBarAbsent()
 
-        composeRule.onNodeWithTag("settings-list").performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
-        composeRule.onNodeWithTag("settings-list").performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.runOnIdle { assertEquals(1, requestAccessCalls) }
+        robot.moveDown()
+        robot.assertHintBarAbsent()
+        robot.adjustSelectedWithOk()
+        robot.onIdle { assertEquals(1, requestAccessCalls) }
     }
 
     @Test
     fun backClosesTheScreen() {
         setScreen()
 
-        composeRule.runOnUiThread {
-            composeRule.activity.onBackPressedDispatcher.onBackPressed()
-        }
-        composeRule.waitForIdle()
+        robot.pressBack()
         assertEquals(1, closeCalls)
-        composeRule.onNodeWithTag("hint-Back").assertDoesNotExist()
+        robot.assertBackHintAbsent()
     }
 }

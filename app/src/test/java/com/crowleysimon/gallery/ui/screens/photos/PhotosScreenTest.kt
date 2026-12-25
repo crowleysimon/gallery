@@ -5,18 +5,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.gallery.domain.DateGroupLabel
 import com.crowleysimon.gallery.domain.DateGroups
 import com.crowleysimon.gallery.domain.GalleryGroup
@@ -24,6 +12,8 @@ import com.crowleysimon.gallery.domain.MediaItem
 import com.crowleysimon.gallery.domain.MediaType
 import com.crowleysimon.gallery.domain.SortOrder
 import com.crowleysimon.gallery.testing.galleryItem
+import com.crowleysimon.gallery.testing.robots.ScreenTestHarness
+import com.crowleysimon.gallery.testing.robots.photos.PhotosScreenRobot
 import com.crowleysimon.gallery.ui.components.LocalRootEntryFocus
 import com.crowleysimon.gallery.ui.components.RootEntryFocus
 import com.crowleysimon.gallery.ui.theme.GalleryTheme
@@ -43,7 +33,8 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class PhotosScreenTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = ScreenTestHarness()
+    private val screen = PhotosScreenRobot(composeRule)
 
     private val clock = Clock.fixed(Instant.parse("2026-10-20T12:00:00Z"), ZoneOffset.UTC)
 
@@ -83,7 +74,7 @@ class PhotosScreenTest {
         controller: com.crowleysimon.gallery.ui.nav.AppController? = null,
     ) {
         state = initial
-        composeRule.setContent {
+        screen.setContent {
             CompositionLocalProvider(LocalRootEntryFocus provides entryFocus) {
                 GalleryTheme {
                     PhotosScreen(
@@ -135,7 +126,7 @@ class PhotosScreenTest {
                 }
             }
         }
-        composeRule.waitForIdle()
+        screen.waitForIdle()
     }
 
     @Test
@@ -146,8 +137,8 @@ class PhotosScreenTest {
         )
         setScreen(flatState(items))
 
-        composeRule.onNodeWithContentDescription("Beach.jpg").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Sunset.jpg").assertIsDisplayed()
+        screen.assertPhotoDisplayed("Beach.jpg")
+        screen.assertPhotoDisplayed("Sunset.jpg")
     }
 
     @Test
@@ -155,7 +146,7 @@ class PhotosScreenTest {
         val items = (0 until 5).map { galleryItem(it) }
         setScreen(flatState(items).copy(total = 450))
 
-        composeRule.onNodeWithText("450 items", substring = true).assertIsDisplayed()
+        screen.assertLibraryCountDisplayed(450)
     }
 
     @Test
@@ -174,8 +165,8 @@ class PhotosScreenTest {
             ),
         )
 
-        composeRule.onNodeWithText("Today").assertIsDisplayed()
-        composeRule.onNodeWithText("September").assertIsDisplayed()
+        screen.assertDateGroupDisplayed("Today")
+        screen.assertDateGroupDisplayed("September")
     }
 
     @Test
@@ -193,61 +184,60 @@ class PhotosScreenTest {
                 focusUri = items[0].uri,
             ),
         )
-        val grid = composeRule.onNodeWithTag("photo-grid")
-        grid.assertIsFocused()
+        screen.assertGridFocused()
 
-        grid.performKeyInput { pressKey(Key.DirectionRight) }
+        screen.pressGridKey(Key.DirectionRight)
         assertEquals(items[1].uri, state.focusUri)
 
-        grid.performKeyInput { pressKey(Key.DirectionRight) }
+        screen.pressGridKey(Key.DirectionRight)
         assertEquals(items[0].uri, state.focusUri)
 
-        grid.performKeyInput { pressKey(Key.DirectionLeft) }
+        screen.pressGridKey(Key.DirectionLeft)
         assertEquals(items[1].uri, state.focusUri)
 
-        grid.performKeyInput { pressKey(Key.DirectionDown) }
+        screen.pressGridKey(Key.DirectionDown)
         assertEquals(items[3].uri, state.focusUri)
 
-        grid.performKeyInput { pressKey(Key.DirectionLeft) }
+        screen.pressGridKey(Key.DirectionLeft)
         assertEquals(items[2].uri, state.focusUri)
 
-        grid.performKeyInput { pressKey(Key.DirectionUp) }
+        screen.pressGridKey(Key.DirectionUp)
         assertEquals(items[0].uri, state.focusUri)
-        grid.assertIsFocused()
+        screen.assertGridFocused()
 
-        grid.performKeyInput { pressKey(Key.DirectionDown) }
+        screen.pressGridKey(Key.DirectionDown)
         assertEquals(items[2].uri, state.focusUri)
 
-        grid.performKeyInput { pressKey(Key.DirectionLeft) }
+        screen.pressGridKey(Key.DirectionLeft)
         assertEquals(items[4].uri, state.focusUri)
 
-        grid.performKeyInput { pressKey(Key.DirectionUp) }
+        screen.pressGridKey(Key.DirectionUp)
         assertEquals(items[1].uri, state.focusUri)
 
-        grid.performKeyInput { pressKey(Key.DirectionDown) }
-        grid.performKeyInput { pressKey(Key.DirectionRight) }
-        grid.performKeyInput { pressKey(Key.DirectionDown) }
+        screen.pressGridKey(Key.DirectionDown)
+        screen.pressGridKey(Key.DirectionRight)
+        screen.pressGridKey(Key.DirectionDown)
         assertEquals(items[5].uri, state.focusUri)
 
-        grid.performKeyInput { pressKey(Key.DirectionDown) }
+        screen.pressGridKey(Key.DirectionDown)
         assertEquals(items[0].uri, state.focusUri)
 
-        grid.performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onNodeWithTag("tab-strip").assertIsFocused()
+        screen.pressGridKey(Key.DirectionUp)
+        screen.assertTabsFocused()
     }
 
     @Test
     fun dpadMovementScrollsAFarFocusedTileIntoView() {
         val items = (0 until 150).map { galleryItem(it) }
         setScreen(flatState(items))
-        composeRule.onNodeWithTag("photo-grid").assertIsFocused()
+        screen.assertGridFocused()
 
         repeat(30) {
-            composeRule.onNodeWithTag("photo-grid").performKeyInput { pressKey(Key.DirectionDown) }
+            screen.pressGridKey(Key.DirectionDown)
         }
 
         assertEquals(items[90].uri, state.focusUri)
-        composeRule.onNodeWithContentDescription(items[90].name).assertIsDisplayed()
+        screen.assertPhotoDisplayed(items[90].name)
     }
 
     @Test
@@ -255,45 +245,45 @@ class PhotosScreenTest {
         val items = (0 until 9).map { galleryItem(it) }
         setScreen(flatState(items, focusIndex = items.lastIndex))
 
-        composeRule.onNodeWithTag("photo-grid").performKeyInput { pressKey(Key.DirectionDown) }
+        screen.pressGridKey(Key.DirectionDown)
 
         assertEquals(items.first().uri, state.focusUri)
-        composeRule.onNodeWithContentDescription(items.first().name).assertIsDisplayed()
+        screen.assertPhotoDisplayed(items.first().name)
     }
 
     @Test
     fun upFromTheFirstRowReachesTheTabsAndDownReturns() {
         val items = (0 until 9).map { galleryItem(it) }
         setScreen(flatState(items))
-        composeRule.onNodeWithTag("photo-grid").assertIsFocused()
+        screen.assertGridFocused()
 
-        composeRule.onNodeWithTag("photo-grid").performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onNodeWithTag("tab-strip").assertIsFocused()
+        screen.pressGridKey(Key.DirectionUp)
+        screen.assertTabsFocused()
 
-        composeRule.onNodeWithTag("tab-strip").performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onNodeWithTag("photo-grid").assertIsFocused()
+        screen.pressTabsKey(Key.DirectionDown)
+        screen.assertGridFocused()
     }
 
     @Test
     fun upFromTheFirstRowReachesTheBannerThenTheTabsAndDownReturns() {
         val items = (0 until 9).map { galleryItem(it) }
         setScreen(flatState(items, partialAccess = true))
-        composeRule.onNodeWithTag("photo-grid").assertIsFocused()
+        screen.assertGridFocused()
 
-        composeRule.onNodeWithTag("photo-grid").performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onNodeWithTag("partial-banner").assertIsFocused()
+        screen.pressGridKey(Key.DirectionUp)
+        screen.assertPartialBannerFocused()
 
-        composeRule.onNodeWithTag("partial-banner").performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onNodeWithTag("tab-strip").assertIsFocused()
+        screen.pressPartialBannerKey(Key.DirectionUp)
+        screen.assertTabsFocused()
 
-        composeRule.onNodeWithTag("tab-strip").performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onNodeWithTag("photo-grid").assertIsFocused()
+        screen.pressTabsKey(Key.DirectionDown)
+        screen.assertGridFocused()
 
-        composeRule.onNodeWithTag("photo-grid").performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onNodeWithTag("partial-banner").assertIsFocused()
+        screen.pressGridKey(Key.DirectionUp)
+        screen.assertPartialBannerFocused()
 
-        composeRule.onNodeWithTag("partial-banner").performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onNodeWithTag("photo-grid").assertIsFocused()
+        screen.pressPartialBannerKey(Key.DirectionDown)
+        screen.assertGridFocused()
     }
 
     @Test
@@ -301,10 +291,10 @@ class PhotosScreenTest {
         val items = (0 until 9).map { galleryItem(it) }
         setScreen(flatState(items), entryFocus = RootEntryFocus.Tabs)
 
-        composeRule.onNodeWithTag("tab-strip").assertIsFocused()
+        screen.assertTabsFocused()
 
-        composeRule.onNodeWithTag("tab-strip").performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onNodeWithTag("photo-grid").assertIsFocused()
+        screen.pressTabsKey(Key.DirectionDown)
+        screen.assertGridFocused()
     }
 
     @Test
@@ -312,12 +302,12 @@ class PhotosScreenTest {
         val items = (0 until 9).map { galleryItem(it) }
         setScreen(flatState(items, partialAccess = true))
 
-        composeRule.onNodeWithTag("photo-grid").performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onNodeWithTag("partial-banner").performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.runOnIdle { assertEquals(1, selectMoreCalls) }
+        screen.pressGridKey(Key.DirectionUp)
+        screen.pressPartialBannerKey(Key.DirectionCenter)
+        screen.runOnIdle { assertEquals(1, selectMoreCalls) }
 
-        composeRule.onNodeWithTag("partial-banner").performClick()
-        composeRule.runOnIdle { assertEquals(2, selectMoreCalls) }
+        screen.clickPartialBanner()
+        screen.runOnIdle { assertEquals(2, selectMoreCalls) }
     }
 
     @Test
@@ -325,56 +315,50 @@ class PhotosScreenTest {
         val items = (0 until 9).map { galleryItem(it) }
         setScreen(flatState(items, partialAccess = true))
 
-        composeRule.onNodeWithTag("hint-▲").assertExists()
-        composeRule.onNodeWithTag("hint-Call").assertExists()
-        composeRule.onNodeWithTag("hint-*").assertExists()
-        composeRule.onNodeWithTag("hint-#").assertExists()
-        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-Back").assertDoesNotExist()
+        screen.assertHintExists("▲")
+        screen.assertHintExists("Call")
+        screen.assertHintExists("*")
+        screen.assertHintExists("#")
+        screen.assertHintAbsent("OK")
+        screen.assertHintAbsent("Back")
 
-        composeRule.onNodeWithTag("photo-grid").performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onNodeWithTag("hint-▲").assertExists()
-        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-Back").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-#").assertDoesNotExist()
+        screen.pressGridKey(Key.DirectionUp)
+        screen.assertHintExists("▲")
+        screen.assertHintAbsent("OK")
+        screen.assertHintAbsent("Back")
+        screen.assertHintAbsent("#")
 
-        composeRule.onNodeWithTag("partial-banner").performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onNodeWithTag("hint-▼").assertExists()
-        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-Back").assertDoesNotExist()
+        screen.pressPartialBannerKey(Key.DirectionUp)
+        screen.assertHintExists("▼")
+        screen.assertHintAbsent("OK")
+        screen.assertHintAbsent("Back")
     }
 
     @Test
     fun loadingShowsTwelvePlaceholderTiles() {
         setScreen(PhotosUiState(loading = true, groups = emptyList(), total = 0, columns = 3))
 
-        composeRule.onAllNodesWithTag("placeholder-tile").assertCountEquals(12)
-        composeRule.onNodeWithTag("photos-empty").assertDoesNotExist()
+        screen.assertPlaceholderCount(12)
+        screen.assertEmptyStateAbsent()
     }
 
     @Test
     fun loadingStateIsAFocusTargetForTabsAndBanner() {
         setScreen(PhotosUiState(loading = true, groups = emptyList(), total = 0, columns = 3))
-        composeRule.onNodeWithTag("photo-grid-loading").assertIsFocused()
+        screen.assertLoadingGridFocused()
 
-        composeRule.onNodeWithTag("photo-grid-loading").performKeyInput {
-            pressKey(Key.DirectionUp)
-        }
-        composeRule.onNodeWithTag("tab-strip").assertIsFocused()
+        screen.pressLoadingGridKey(Key.DirectionUp)
+        screen.assertTabsFocused()
 
-        composeRule.onNodeWithTag("tab-strip").performKeyInput {
-            pressKey(Key.DirectionDown)
-        }
-        composeRule.onNodeWithTag("photo-grid-loading").assertIsFocused()
+        screen.pressTabsKey(Key.DirectionDown)
+        screen.assertLoadingGridFocused()
 
-        composeRule.onNodeWithTag("photo-grid-loading").performKeyInput {
-            pressKey(Key.DirectionUp)
-        }
-        composeRule.onNodeWithTag("tab-strip").assertIsFocused()
+        screen.pressLoadingGridKey(Key.DirectionUp)
+        screen.assertTabsFocused()
 
         // The "▼ Grid" hint has the same requester as TabStrip Down.
-        composeRule.onNodeWithTag("hint-▼").performClick()
-        composeRule.onNodeWithTag("photo-grid-loading").assertIsFocused()
+        screen.clickHint("▼")
+        screen.assertLoadingGridFocused()
     }
 
     @Test
@@ -388,28 +372,24 @@ class PhotosScreenTest {
                 partialAccess = true,
             ),
         )
-        composeRule.onNodeWithTag("photo-grid-loading").assertIsFocused()
+        screen.assertLoadingGridFocused()
 
-        composeRule.onNodeWithTag("photo-grid-loading").performKeyInput {
-            pressKey(Key.DirectionUp)
-        }
-        composeRule.onNodeWithTag("partial-banner").assertIsFocused()
+        screen.pressLoadingGridKey(Key.DirectionUp)
+        screen.assertPartialBannerFocused()
 
-        composeRule.onNodeWithTag("partial-banner").performKeyInput {
-            pressKey(Key.DirectionDown)
-        }
-        composeRule.onNodeWithTag("photo-grid-loading").assertIsFocused()
+        screen.pressPartialBannerKey(Key.DirectionDown)
+        screen.assertLoadingGridFocused()
     }
 
     @Test
     fun anEmptyLibraryShowsAShortMessage() {
         setScreen(PhotosUiState(loading = false, groups = emptyList(), total = 0, columns = 3))
 
-        composeRule.onNodeWithTag("photos-empty").assertIsDisplayed()
-        composeRule.onNodeWithText("No media matches this view").assertIsDisplayed()
-        composeRule.onNodeWithTag("photo-grid").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-#").assertExists()
-        composeRule.onNodeWithTag("hint-*").assertExists()
+        screen.assertEmptyStateDisplayed()
+        screen.assertTextDisplayed("No media matches this view")
+        screen.assertGridAbsent()
+        screen.assertHintExists("#")
+        screen.assertHintExists("*")
     }
 
     @Test
@@ -422,18 +402,18 @@ class PhotosScreenTest {
             controller = controller,
         )
 
-        composeRule.onNodeWithTag("photos-empty").performKeyInput { pressKey(Key.Multiply) }
-        composeRule.runOnIdle { assertEquals(1, emptyActionCalls) }
+        screen.pressEmptyStateKey(Key.Multiply)
+        screen.runOnIdle { assertEquals(1, emptyActionCalls) }
 
-        composeRule.runOnIdle {
+        screen.runOnIdle {
             assertTrue(
                 controller.handleKey(com.crowleysimon.gallery.ui.nav.HardwareKey.Star),
             )
         }
-        composeRule.runOnIdle { assertEquals(2, emptyActionCalls) }
+        screen.runOnIdle { assertEquals(2, emptyActionCalls) }
 
-        composeRule.onNodeWithTag("hint-*").performClick()
-        composeRule.runOnIdle { assertEquals(3, emptyActionCalls) }
+        screen.clickHint("*")
+        screen.runOnIdle { assertEquals(3, emptyActionCalls) }
     }
 
     @Test
@@ -443,7 +423,7 @@ class PhotosScreenTest {
             flatState(items).copy(favoriteUris = setOf(items.first().uri)),
         )
 
-        composeRule.onAllNodesWithTag("favorite-badge", useUnmergedTree = true).assertCountEquals(1)
+        screen.assertFavoriteBadgeCount(1)
     }
 
     @Test
@@ -453,7 +433,7 @@ class PhotosScreenTest {
         )
         setScreen(flatState(items))
 
-        composeRule.onNodeWithText("1:05").assertIsDisplayed()
+        screen.assertTextDisplayed("1:05")
     }
 
     @Test
@@ -461,8 +441,8 @@ class PhotosScreenTest {
         val items = listOf(galleryItem(0, name = "Tap.jpg"))
         setScreen(flatState(items, focusIndex = -1).copy(focusUri = items.first().uri))
 
-        composeRule.onNodeWithContentDescription("Tap.jpg").performClick()
-        composeRule.runOnIdle {
+        screen.clickPhoto("Tap.jpg")
+        screen.runOnIdle {
             assertEquals(items.first().uri, state.focusUri)
             assertTrue(activated.contains(items.first()))
         }
@@ -473,7 +453,7 @@ class PhotosScreenTest {
         val items = (0 until 150).map { galleryItem(it) }
         setScreen(flatState(items, focusIndex = items.lastIndex - 2))
 
-        composeRule.runOnIdle { assertTrue(loadMoreCalls > 0) }
+        screen.runOnIdle { assertTrue(loadMoreCalls > 0) }
     }
 
     @Test
@@ -483,14 +463,14 @@ class PhotosScreenTest {
         )
         setScreen(flatState(items))
 
-        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-Call").assertExists()
+        screen.assertHintAbsent("OK")
+        screen.assertHintExists("Call")
 
-        composeRule.onNodeWithTag("photo-grid").performKeyInput { pressKey(Key.Call) }
-        composeRule.runOnIdle { assertEquals(listOf(items[0]), called) }
+        screen.pressGridKey(Key.Call)
+        screen.runOnIdle { assertEquals(listOf(items[0]), called) }
 
-        composeRule.onNodeWithTag("hint-Call").performClick()
-        composeRule.runOnIdle { assertEquals(listOf(items[0], items[0]), called) }
+        screen.clickHint("Call")
+        screen.runOnIdle { assertEquals(listOf(items[0], items[0]), called) }
     }
 
     @Test
@@ -498,12 +478,12 @@ class PhotosScreenTest {
         val items = listOf(galleryItem(0, name = "Beach.jpg"))
         setScreen(flatState(items))
 
-        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-Call").assertExists()
-        composeRule.onNodeWithText("Slideshow").assertExists()
+        screen.assertHintAbsent("OK")
+        screen.assertHintExists("Call")
+        screen.assertTextExists("Slideshow")
 
-        composeRule.onNodeWithTag("photo-grid").performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.runOnIdle {
+        screen.pressGridKey(Key.DirectionCenter)
+        screen.runOnIdle {
             assertEquals(listOf(items[0]), activated)
             assertTrue(called.isEmpty())
         }
@@ -513,8 +493,8 @@ class PhotosScreenTest {
     fun anEmptyGridOffersNeitherOpenNorPlay() {
         setScreen(PhotosUiState(loading = false, groups = emptyList(), total = 0, columns = 3))
 
-        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-Call").assertDoesNotExist()
+        screen.assertHintAbsent("OK")
+        screen.assertHintAbsent("Call")
     }
 
     @Test
@@ -522,12 +502,12 @@ class PhotosScreenTest {
         val items = (0 until 3).map { galleryItem(it) }
         setScreen(flatState(items, focusIndex = 1))
 
-        composeRule.onNodeWithTag("hint-*").assertExists()
-        composeRule.onNodeWithTag("photo-grid").performKeyInput { pressKey(Key.Multiply) }
-        composeRule.runOnIdle { assertEquals(listOf(items[1]), actions) }
+        screen.assertHintExists("*")
+        screen.pressGridKey(Key.Multiply)
+        screen.runOnIdle { assertEquals(listOf(items[1]), actions) }
 
-        composeRule.onNodeWithTag("hint-*").performClick()
-        composeRule.runOnIdle { assertEquals(listOf(items[1], items[1]), actions) }
+        screen.clickHint("*")
+        screen.runOnIdle { assertEquals(listOf(items[1], items[1]), actions) }
     }
 
     @Test
@@ -538,14 +518,14 @@ class PhotosScreenTest {
         )
         setScreen(flatState(items), controller = controller)
 
-        composeRule.runOnIdle {
+        screen.runOnIdle {
             assertTrue(
                 controller.handleKey(com.crowleysimon.gallery.ui.nav.HardwareKey.Star),
             )
         }
         assertEquals(listOf(items[0]), actions)
 
-        composeRule.runOnIdle {
+        screen.runOnIdle {
             assertTrue(
                 controller.handleKey(com.crowleysimon.gallery.ui.nav.HardwareKey.Pound),
             )
@@ -561,19 +541,19 @@ class PhotosScreenTest {
         )
         setScreen(flatState(items), controller = controller)
 
-        composeRule.onNodeWithTag("photo-grid").performKeyInput { pressKey(Key.Pound) }
-        composeRule.runOnIdle { assertEquals(1, searchCalls) }
+        screen.pressGridKey(Key.Pound)
+        screen.runOnIdle { assertEquals(1, searchCalls) }
 
-        composeRule.runOnIdle {
+        screen.runOnIdle {
             assertTrue(controller.handleKey(com.crowleysimon.gallery.ui.nav.HardwareKey.Pound))
         }
         assertEquals(2, searchCalls)
 
-        composeRule.onNodeWithTag("hint-#").assertExists()
-        composeRule.onNodeWithTag("hint-#").performClick()
+        screen.assertHintExists("#")
+        screen.clickHint("#")
         assertEquals(3, searchCalls)
-        composeRule.onNodeWithTag("hint-Call").assertExists()
-        composeRule.onNodeWithText("Slideshow").assertExists()
+        screen.assertHintExists("Call")
+        screen.assertTextExists("Slideshow")
     }
 
     @Test
@@ -583,10 +563,10 @@ class PhotosScreenTest {
             com.crowleysimon.gallery.ui.nav.Navigator(),
         )
         setScreen(flatState(items), controller = controller)
-        composeRule.onNodeWithTag("photo-grid").performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onNodeWithTag("tab-strip").assertIsFocused()
+        screen.pressGridKey(Key.DirectionUp)
+        screen.assertTabsFocused()
 
-        composeRule.runOnIdle {
+        screen.runOnIdle {
             assertFalse(
                 controller.handleKey(com.crowleysimon.gallery.ui.nav.HardwareKey.Star),
             )

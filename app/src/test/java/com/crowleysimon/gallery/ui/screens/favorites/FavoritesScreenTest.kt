@@ -1,34 +1,20 @@
 package com.crowleysimon.gallery.ui.screens.favorites
 
-import androidx.activity.ComponentActivity
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.gallery.domain.GalleryGroup
 import com.crowleysimon.gallery.domain.MediaItem
 import com.crowleysimon.gallery.domain.MediaType
 import com.crowleysimon.gallery.testing.galleryItem
-import com.crowleysimon.gallery.ui.components.LocalRootEntryFocus
+import com.crowleysimon.gallery.testing.robots.favorites.FavoritesArea
+import com.crowleysimon.gallery.testing.robots.favorites.FavoritesHint
+import com.crowleysimon.gallery.testing.robots.favorites.FavoritesInput
+import com.crowleysimon.gallery.testing.robots.favorites.FavoritesRobot
 import com.crowleysimon.gallery.ui.components.RootEntryFocus
 import com.crowleysimon.gallery.ui.nav.AppController
 import com.crowleysimon.gallery.ui.nav.HardwareKey
 import com.crowleysimon.gallery.ui.nav.Navigator
-import com.crowleysimon.gallery.ui.theme.GalleryTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -42,7 +28,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class FavoritesScreenTest {
     @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val favorites = FavoritesRobot()
 
     private val items = (0 until 6).map { galleryItem(it) }
     private var state by mutableStateOf(flatState(items))
@@ -74,83 +60,77 @@ class FavoritesScreenTest {
         controller: AppController? = null,
     ) {
         state = initial
-        composeRule.setContent {
-            CompositionLocalProvider(LocalRootEntryFocus provides entryFocus) {
-                GalleryTheme {
-                    FavoritesScreen(
-                        state = state,
-                        callbacks = FavoritesCallbacks(
-                            onFocus = { uri -> state = state.copy(focusUri = uri) },
-                            onActivate = { activated += it },
-                            onCall = { called += it },
-                            onTabSelected = {},
-                            onSelectMore = { selectMoreCalls++ },
-                            onExit = { exitCalls++ },
-                            onActions = { actions += it },
-                            onSearch = { searchCalls++ },
-                            onEmptyActions = { emptyActionCalls++ },
-                        ),
-                        controller = controller,
-                    )
-                }
-            }
-        }
-        composeRule.waitForIdle()
+        favorites.showScreen(
+            state = { state },
+            entryFocus = entryFocus,
+            callbacks = FavoritesCallbacks(
+                onFocus = { uri -> state = state.copy(focusUri = uri) },
+                onActivate = { activated += it },
+                onCall = { called += it },
+                onTabSelected = {},
+                onSelectMore = { selectMoreCalls++ },
+                onExit = { exitCalls++ },
+                onActions = { actions += it },
+                onSearch = { searchCalls++ },
+                onEmptyActions = { emptyActionCalls++ },
+            ),
+            controller = controller,
+        )
     }
 
     @Test
     fun theHeaderCountAndFavoriteStarsRender() {
         setScreen(flatState(items).copy(total = 42))
 
-        composeRule.onAllNodesWithText("Favorites").onFirst().assertIsDisplayed()
-        composeRule.onNodeWithText("42 items", substring = true).assertIsDisplayed()
-        composeRule.onAllNodesWithTag("favorite-badge", useUnmergedTree = true).assertCountEquals(items.size)
-        composeRule.onNodeWithContentDescription(items[0].name).assertIsDisplayed()
+        favorites.assertHeaderDisplayed()
+        favorites.assertItemCountDisplayed("42 items")
+        favorites.assertFavoriteBadgeCount(items.size)
+        favorites.assertMediaImageDisplayed(items[0].name)
     }
 
     @Test
     fun theGridStartsFocusedAndOkOpensTheFocusedItem() {
         setScreen(flatState(items))
-        composeRule.onNodeWithTag("favorites-grid").assertIsFocused()
+        favorites.assertAreaFocused(FavoritesArea.Grid)
 
-        composeRule.onNodeWithTag("favorites-grid").performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.runOnIdle { assertEquals(listOf(items[0]), activated) }
+        favorites.press(FavoritesArea.Grid, FavoritesInput.Confirm)
+        favorites.runOnIdle { assertEquals(listOf(items[0]), activated) }
     }
 
     @Test
     fun upFromTheFirstRowReachesTheTabsAndDownReturns() {
         setScreen(flatState(items))
 
-        composeRule.onNodeWithTag("favorites-grid").performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onNodeWithTag("tab-strip").assertIsFocused()
+        favorites.press(FavoritesArea.Grid, FavoritesInput.Up)
+        favorites.assertAreaFocused(FavoritesArea.Tabs)
 
-        composeRule.onNodeWithTag("tab-strip").performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onNodeWithTag("favorites-grid").assertIsFocused()
+        favorites.press(FavoritesArea.Tabs, FavoritesInput.Down)
+        favorites.assertAreaFocused(FavoritesArea.Grid)
     }
 
     @Test
     fun thePartialBannerSitsBetweenTheTabsAndTheGrid() {
         setScreen(flatState(items, partialAccess = true))
-        composeRule.onNodeWithTag("favorites-grid").assertIsFocused()
+        favorites.assertAreaFocused(FavoritesArea.Grid)
 
-        composeRule.onNodeWithTag("favorites-grid").performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onNodeWithTag("partial-banner").assertIsFocused()
+        favorites.press(FavoritesArea.Grid, FavoritesInput.Up)
+        favorites.assertAreaFocused(FavoritesArea.PartialBanner)
 
-        composeRule.onNodeWithTag("partial-banner").performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.runOnIdle { assertEquals(1, selectMoreCalls) }
+        favorites.press(FavoritesArea.PartialBanner, FavoritesInput.Confirm)
+        favorites.runOnIdle { assertEquals(1, selectMoreCalls) }
 
-        composeRule.onNodeWithTag("partial-banner").performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onNodeWithTag("tab-strip").assertIsFocused()
+        favorites.press(FavoritesArea.PartialBanner, FavoritesInput.Up)
+        favorites.assertAreaFocused(FavoritesArea.Tabs)
 
-        composeRule.onNodeWithTag("tab-strip").performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onNodeWithTag("favorites-grid").assertIsFocused()
+        favorites.press(FavoritesArea.Tabs, FavoritesInput.Down)
+        favorites.assertAreaFocused(FavoritesArea.Grid)
 
-        composeRule.onNodeWithTag("favorites-grid").performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onNodeWithTag("partial-banner").performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onNodeWithTag("favorites-grid").assertIsFocused()
+        favorites.press(FavoritesArea.Grid, FavoritesInput.Up)
+        favorites.press(FavoritesArea.PartialBanner, FavoritesInput.Down)
+        favorites.assertAreaFocused(FavoritesArea.Grid)
 
-        composeRule.onNodeWithTag("partial-banner").performClick()
-        composeRule.runOnIdle { assertEquals(2, selectMoreCalls) }
+        favorites.click(FavoritesArea.PartialBanner)
+        favorites.runOnIdle { assertEquals(2, selectMoreCalls) }
     }
 
     @Test
@@ -158,50 +138,50 @@ class FavoritesScreenTest {
         val clip = galleryItem(0, name = "clip.mp4", type = MediaType.VIDEO, durationMs = 65_000)
         setScreen(flatState(listOf(clip)))
 
-        composeRule.onNodeWithTag("hint-Call").assertExists()
-        composeRule.onNodeWithTag("favorites-grid").performKeyInput { pressKey(Key.Call) }
-        composeRule.runOnIdle { assertEquals(listOf(clip), called) }
+        favorites.assertHintExists(FavoritesHint.Call)
+        favorites.press(FavoritesArea.Grid, FavoritesInput.Call)
+        favorites.runOnIdle { assertEquals(listOf(clip), called) }
 
-        composeRule.onNodeWithTag("hint-Call").performClick()
-        composeRule.runOnIdle { assertEquals(listOf(clip, clip), called) }
+        favorites.clickHint(FavoritesHint.Call)
+        favorites.runOnIdle { assertEquals(listOf(clip, clip), called) }
     }
 
     @Test
     fun aFocusedPhotoOffersSlideshowOnCallAndActions() {
         setScreen(flatState(items))
 
-        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-Call").assertExists()
-        composeRule.onNodeWithText("Slideshow").assertExists()
+        favorites.assertHintAbsent(FavoritesHint.Ok)
+        favorites.assertHintExists(FavoritesHint.Call)
+        favorites.assertSlideshowLabelExists()
 
-        composeRule.onNodeWithTag("favorites-grid").performKeyInput { pressKey(Key.Multiply) }
-        composeRule.runOnIdle { assertEquals(listOf(items[0]), actions) }
+        favorites.press(FavoritesArea.Grid, FavoritesInput.Actions)
+        favorites.runOnIdle { assertEquals(listOf(items[0]), actions) }
 
-        composeRule.onNodeWithTag("hint-*").performClick()
-        composeRule.runOnIdle { assertEquals(listOf(items[0], items[0]), actions) }
+        favorites.clickHint(FavoritesHint.Actions)
+        favorites.runOnIdle { assertEquals(listOf(items[0], items[0]), actions) }
     }
 
     @Test
     fun hintsAreHonestForGridBannerAndTabs() {
         setScreen(flatState(items, partialAccess = true))
 
-        composeRule.onNodeWithTag("hint-Call").assertExists()
-        composeRule.onNodeWithTag("hint-*").assertExists()
-        composeRule.onNodeWithTag("hint-▲").assertExists()
-        composeRule.onNodeWithTag("hint-#").assertExists()
-        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-Back").assertDoesNotExist()
+        favorites.assertHintExists(FavoritesHint.Call)
+        favorites.assertHintExists(FavoritesHint.Actions)
+        favorites.assertHintExists(FavoritesHint.Up)
+        favorites.assertHintExists(FavoritesHint.Search)
+        favorites.assertHintAbsent(FavoritesHint.Ok)
+        favorites.assertHintAbsent(FavoritesHint.Back)
 
-        composeRule.onNodeWithTag("favorites-grid").performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onNodeWithTag("hint-▲").assertExists()
-        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-Back").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-#").assertDoesNotExist()
+        favorites.press(FavoritesArea.Grid, FavoritesInput.Up)
+        favorites.assertHintExists(FavoritesHint.Up)
+        favorites.assertHintAbsent(FavoritesHint.Ok)
+        favorites.assertHintAbsent(FavoritesHint.Back)
+        favorites.assertHintAbsent(FavoritesHint.Search)
 
-        composeRule.onNodeWithTag("partial-banner").performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onNodeWithTag("hint-▼").assertExists()
-        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-Back").assertDoesNotExist()
+        favorites.press(FavoritesArea.PartialBanner, FavoritesInput.Up)
+        favorites.assertHintExists(FavoritesHint.Down)
+        favorites.assertHintAbsent(FavoritesHint.Ok)
+        favorites.assertHintAbsent(FavoritesHint.Back)
     }
 
     @Test
@@ -210,7 +190,7 @@ class FavoritesScreenTest {
         val controller = AppController(Navigator())
         setScreen(flatState(listOf(clip)), controller = controller)
 
-        composeRule.runOnIdle {
+        favorites.runOnIdle {
             assertTrue(controller.handleKey(HardwareKey.Star))
             assertEquals(listOf(clip), actions)
             assertTrue(controller.handleKey(HardwareKey.Pound))
@@ -219,8 +199,8 @@ class FavoritesScreenTest {
         }
         assertEquals(listOf(clip), called)
 
-        composeRule.onNodeWithTag("favorites-grid").performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.runOnIdle {
+        favorites.press(FavoritesArea.Grid, FavoritesInput.Up)
+        favorites.runOnIdle {
             assertFalse(controller.handleKey(HardwareKey.Star))
             assertFalse(controller.handleKey(HardwareKey.Call))
         }
@@ -230,37 +210,37 @@ class FavoritesScreenTest {
     fun enteringFromATabSwitchStartsOnTheStrip() {
         setScreen(flatState(items), entryFocus = RootEntryFocus.Tabs)
 
-        composeRule.onNodeWithTag("tab-strip").assertIsFocused()
-        composeRule.onNodeWithTag("tab-strip").performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onNodeWithTag("favorites-grid").assertIsFocused()
+        favorites.assertAreaFocused(FavoritesArea.Tabs)
+        favorites.press(FavoritesArea.Tabs, FavoritesInput.Down)
+        favorites.assertAreaFocused(FavoritesArea.Grid)
     }
 
     @Test
     fun clearingTheGridHandsFocusToTheEmptyState() {
         setScreen(flatState(items))
-        composeRule.onNodeWithTag("favorites-grid").assertIsFocused()
+        favorites.assertAreaFocused(FavoritesArea.Grid)
 
         state = FavoritesUiState(loading = false, columns = 3)
-        composeRule.waitForIdle()
+        favorites.waitForIdle()
 
-        composeRule.onNodeWithTag("favorites-empty").assertIsFocused()
-        composeRule.onNodeWithTag("favorites-empty").performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onNodeWithTag("tab-strip").assertIsFocused()
+        favorites.assertAreaFocused(FavoritesArea.Empty)
+        favorites.press(FavoritesArea.Empty, FavoritesInput.Up)
+        favorites.assertAreaFocused(FavoritesArea.Tabs)
     }
 
     @Test
     fun anEmptyFavoritesGridOffersOnlyGlobalActions() {
         setScreen(FavoritesUiState(loading = false, columns = 3))
 
-        composeRule.onNodeWithTag("favorites-empty").assertIsDisplayed()
-        composeRule.onNodeWithText("No favorites to show").assertIsDisplayed()
-        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-Call").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-*").assertExists()
-        composeRule.onNodeWithTag("hint-#").assertExists()
+        favorites.assertAreaDisplayed(FavoritesArea.Empty)
+        favorites.assertEmptyMessageDisplayed()
+        favorites.assertHintAbsent(FavoritesHint.Ok)
+        favorites.assertHintAbsent(FavoritesHint.Call)
+        favorites.assertHintExists(FavoritesHint.Actions)
+        favorites.assertHintExists(FavoritesHint.Search)
 
-        composeRule.onNodeWithTag("favorites-empty").performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onNodeWithTag("tab-strip").assertIsFocused()
+        favorites.press(FavoritesArea.Empty, FavoritesInput.Up)
+        favorites.assertAreaFocused(FavoritesArea.Tabs)
     }
 
     @Test
@@ -268,22 +248,22 @@ class FavoritesScreenTest {
         val controller = AppController(Navigator())
         setScreen(FavoritesUiState(loading = false, columns = 3), controller = controller)
 
-        composeRule.onNodeWithTag("favorites-empty").performKeyInput { pressKey(Key.Multiply) }
-        composeRule.runOnIdle { assertEquals(1, emptyActionCalls) }
+        favorites.press(FavoritesArea.Empty, FavoritesInput.Actions)
+        favorites.runOnIdle { assertEquals(1, emptyActionCalls) }
 
-        composeRule.runOnIdle { assertTrue(controller.handleKey(HardwareKey.Star)) }
-        composeRule.runOnIdle { assertEquals(2, emptyActionCalls) }
+        favorites.runOnIdle { assertTrue(controller.handleKey(HardwareKey.Star)) }
+        favorites.runOnIdle { assertEquals(2, emptyActionCalls) }
 
-        composeRule.onNodeWithTag("hint-*").performClick()
-        composeRule.runOnIdle { assertEquals(3, emptyActionCalls) }
+        favorites.clickHint(FavoritesHint.Actions)
+        favorites.runOnIdle { assertEquals(3, emptyActionCalls) }
     }
 
     @Test
     fun loadingShowsPlaceholderTiles() {
         setScreen(FavoritesUiState(loading = true, columns = 3))
 
-        composeRule.onNodeWithTag("favorites-grid-loading").assertIsFocused()
-        composeRule.onNodeWithTag("favorites-empty").assertDoesNotExist()
+        favorites.assertAreaFocused(FavoritesArea.LoadingGrid)
+        favorites.assertAreaAbsent(FavoritesArea.Empty)
     }
 
     @Test
@@ -291,15 +271,15 @@ class FavoritesScreenTest {
         val controller = AppController(Navigator())
         setScreen(flatState(items), controller = controller)
 
-        composeRule.onNodeWithTag("favorites-grid").performKeyInput { pressKey(Key.Pound) }
-        composeRule.runOnIdle { assertEquals(1, searchCalls) }
+        favorites.press(FavoritesArea.Grid, FavoritesInput.Search)
+        favorites.runOnIdle { assertEquals(1, searchCalls) }
 
-        composeRule.runOnIdle { assertTrue(controller.handleKey(HardwareKey.Pound)) }
+        favorites.runOnIdle { assertTrue(controller.handleKey(HardwareKey.Pound)) }
         assertEquals(2, searchCalls)
 
-        composeRule.onNodeWithTag("hint-#").assertExists()
-        composeRule.onNodeWithTag("hint-#").performClick()
+        favorites.assertHintExists(FavoritesHint.Search)
+        favorites.clickHint(FavoritesHint.Search)
         assertEquals(3, searchCalls)
-        composeRule.onNodeWithTag("hint-Call").assertExists()
+        favorites.assertHintExists(FavoritesHint.Call)
     }
 }
