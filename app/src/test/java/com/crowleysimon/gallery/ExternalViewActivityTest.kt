@@ -106,7 +106,7 @@ class ExternalViewActivityTest {
             viewer.awaitFileName("first.jpg")
             viewer.receiveNewIntent(secondUri, "image/jpeg")
             viewer.awaitFileName("second.jpg")
-            viewer.assertTextDisplayed("second.jpg")
+            viewer.assertViewerDisplayed("second.jpg")
         }
     }
 }

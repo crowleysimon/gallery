@@ -29,9 +29,11 @@ import com.crowleysimon.gallery.testing.FakeMediaRepository
 import com.crowleysimon.gallery.testing.FakeVideoPlayerFactory
 import com.crowleysimon.gallery.testing.MainDispatcherRule
 import com.crowleysimon.gallery.testing.galleryItem
-import com.crowleysimon.gallery.testing.robots.delete.DeleteFlowRobot
 import com.crowleysimon.gallery.ui.screens.photos.PhotosViewModel
 import com.crowleysimon.gallery.ui.screens.viewer.ViewerViewModel
+import com.crowleysimon.gallery.ui.nav.AppController
+import com.crowleysimon.gallery.ui.nav.Navigator
+import com.crowleysimon.gallery.ui.nav.Screen
 import java.io.File
 import java.time.Clock
 import java.time.Instant
@@ -466,7 +468,8 @@ class ViewerDeleteRouteTest {
     val main = MainDispatcherRule()
 
     @get:Rule
-    val delete = DeleteFlowRobot()
+    val composeRule = androidx.compose.ui.test.junit4.v2
+        .createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
     private val clock = Clock.fixed(Instant.parse("2026-10-20T12:00:00Z"), ZoneOffset.UTC)
     private val context = ApplicationProvider.getApplicationContext<Context>()
@@ -502,18 +505,32 @@ class ViewerDeleteRouteTest {
         )
         var closed = 0
 
-        delete.showViewerRoute(
-            uri = item.uri,
-            viewModel = viewModel,
-            onClose = { closed++ },
-        )
-        delete.awaitViewerLoaded(main.testDispatcher.scheduler, viewModel)
+        composeRule.setContent {
+            com.crowleysimon.gallery.ui.theme.GalleryTheme {
+                com.crowleysimon.gallery.ui.screens.viewer.ViewerRoute(
+                    screen = Screen.Viewer(item.uri, ViewerSource.photos()),
+                    controller = AppController(Navigator()),
+                    onClose = { closed++ },
+                    onShare = {},
+                    onDelete = {},
+                    onDetails = {},
+                    viewModel = viewModel,
+                )
+            }
+        }
+        composeRule.waitUntil(5_000L) {
+            main.testDispatcher.scheduler.advanceUntilIdle()
+            viewModel.state.value.item != null
+        }
 
         repository.remove(item.uri)
         coordinator.request(listOf(item.uri))
         coordinator.onConsentResult(approved = true)
 
-        delete.awaitViewerClosed(main.testDispatcher.scheduler) { closed }
+        composeRule.waitUntil(5_000L) {
+            main.testDispatcher.scheduler.advanceUntilIdle()
+            closed > 0
+        }
 
         assertEquals(1, closed)
     }
@@ -534,18 +551,32 @@ class ViewerDeleteRouteTest {
         )
         var closed = 0
 
-        delete.showViewerRoute(
-            uri = item.uri,
-            viewModel = viewModel,
-            onClose = { closed++ },
-        )
-        delete.awaitViewerLoaded(main.testDispatcher.scheduler, viewModel)
+        composeRule.setContent {
+            com.crowleysimon.gallery.ui.theme.GalleryTheme {
+                com.crowleysimon.gallery.ui.screens.viewer.ViewerRoute(
+                    screen = Screen.Viewer(item.uri, ViewerSource.photos()),
+                    controller = AppController(Navigator()),
+                    onClose = { closed++ },
+                    onShare = {},
+                    onDelete = {},
+                    onDetails = {},
+                    viewModel = viewModel,
+                )
+            }
+        }
+        composeRule.waitUntil(5_000L) {
+            main.testDispatcher.scheduler.advanceUntilIdle()
+            viewModel.state.value.item != null
+        }
 
         // No consent dialog: another app removed the row and MediaStore fired.
         repository.remove(item.uri)
         repository.emitChange()
 
-        delete.awaitViewerClosed(main.testDispatcher.scheduler) { closed }
+        composeRule.waitUntil(5_000L) {
+            main.testDispatcher.scheduler.advanceUntilIdle()
+            closed > 0
+        }
 
         assertEquals(1, closed)
     }

@@ -21,11 +21,11 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class GalleryRoutesAndViewerFlowTest : FlowTestBase() {
-    private val grid by lazy { GalleryGridRobot(composeRule, this) }
-    private val albums by lazy { AlbumsRobot(composeRule, this) }
-    private val viewer by lazy { ViewerRobot(composeRule, this) }
-    private val actions by lazy { MediaActionsRobot(composeRule, this) }
-    private val details by lazy { DetailsRobot(composeRule, this) }
+    private val grid by lazy { GalleryGridRobot(this) }
+    private val albums by lazy { AlbumsRobot(this) }
+    private val viewer by lazy { ViewerRobot(this) }
+    private val actions by lazy { MediaActionsRobot(this) }
+    private val details by lazy { DetailsRobot(this) }
 
     @Test
     fun albumsTabOpensAnAlbumAndBackReturnsToAlbums() {

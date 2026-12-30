@@ -35,14 +35,14 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class AlbumsAndSelectionFlowTest : FlowTestBase() {
-    private val grid by lazy { GalleryGridRobot(composeRule, this) }
-    private val albums by lazy { AlbumsRobot(composeRule, this) }
-    private val viewer by lazy { ViewerRobot(composeRule, this) }
-    private val search by lazy { SearchRobot(composeRule, this) }
-    private val favorites by lazy { FavoritesRobot(composeRule, this) }
-    private val actions by lazy { MediaActionsRobot(composeRule, this) }
-    private val selection by lazy { SelectionRobot(composeRule, this) }
-    private val details by lazy { DetailsRobot(composeRule, this) }
+    private val grid by lazy { GalleryGridRobot(this) }
+    private val albums by lazy { AlbumsRobot(this) }
+    private val viewer by lazy { ViewerRobot(this) }
+    private val search by lazy { SearchRobot(this) }
+    private val favorites by lazy { FavoritesRobot(this) }
+    private val actions by lazy { MediaActionsRobot(this) }
+    private val selection by lazy { SelectionRobot(this) }
+    private val details by lazy { DetailsRobot(this) }
 
     @Inject
     lateinit var exifReader: FakeExifReader

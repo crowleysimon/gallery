@@ -1,14 +1,14 @@
 package com.crowleysimon.gallery.testing.robots.activity
 
 import android.view.KeyEvent
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.crowleysimon.gallery.data.DeleteResult
 import com.crowleysimon.gallery.testing.FlowTestBase
-import com.crowleysimon.gallery.testing.robots.GalleryComposeRule
 
 class MediaActionsRobot(
-    composeRule: GalleryComposeRule,
     flow: FlowTestBase,
-) : ActivityScreenRobot(composeRule, flow) {
+) : ActivityScreenRobot(flow) {
     fun awaitOpen() = awaitText("Actions")
 
     fun awaitOption(label: String) = awaitText(label)
@@ -16,6 +16,8 @@ class MediaActionsRobot(
     fun awaitOptionGone(label: String) = awaitNoText(label)
 
     fun favoriteFocusedItem() = press(KeyEvent.KEYCODE_2)
+
+    fun unfavoriteFocusedItem() = press(KeyEvent.KEYCODE_2)
 
     fun rotateViewer() = press(KeyEvent.KEYCODE_6)
 
@@ -29,22 +31,22 @@ class MediaActionsRobot(
     fun openDetailsFromGrid() = press(KeyEvent.KEYCODE_5)
 
     fun openDetailsFromViewerWithClick() {
-        clickText("Details", substring = true)
+        composeRule.onNodeWithText("Details", substring = true).performClick()
     }
 
     fun startSelectedAlbumSlideshowWithClick() {
         awaitText("2 Slideshow")
-        clickText("2 Slideshow")
-        waitForIdle()
+        composeRule.onNodeWithText("2 Slideshow").performClick()
+        composeRule.waitForIdle()
     }
 
-    fun openSettings() {
-        press(KeyEvent.KEYCODE_8)
+    fun openSettings(keyCode: Int = KeyEvent.KEYCODE_8) {
+        press(keyCode)
         awaitText("Settings")
     }
 
-    fun openSortAndFilter() {
-        press(KeyEvent.KEYCODE_7)
+    fun openSortAndFilter(keyCode: Int = KeyEvent.KEYCODE_7) {
+        press(keyCode)
         awaitText("Sort & filter")
     }
 
@@ -58,9 +60,8 @@ class MediaActionsRobot(
 }
 
 class SelectionRobot(
-    composeRule: GalleryComposeRule,
     flow: FlowTestBase,
-) : ActivityScreenRobot(composeRule, flow) {
+) : ActivityScreenRobot(flow) {
     fun enterFromSingleItemActions() = press(KeyEvent.KEYCODE_6)
 
     fun awaitSelected(count: Int) = awaitContains("$count selected")
@@ -85,8 +86,8 @@ class SelectionRobot(
     fun requestDeleteWithPointer() {
         press(KeyEvent.KEYCODE_CALL)
         awaitAtLeastOneText("2 Delete")
-        clickText("2 Delete")
-        waitForIdle()
+        composeRule.onNodeWithText("2 Delete").performClick()
+        composeRule.waitForIdle()
         awaitDeleteConsent()
     }
 
@@ -101,9 +102,8 @@ class SelectionRobot(
 }
 
 class DetailsRobot(
-    composeRule: GalleryComposeRule,
     flow: FlowTestBase,
-) : ActivityScreenRobot(composeRule, flow) {
+) : ActivityScreenRobot(flow) {
     fun awaitOpen() = awaitText("Dimensions")
 
     fun awaitTitle() = awaitText("Details")
@@ -113,6 +113,34 @@ class DetailsRobot(
     fun scrollDown() = press(KeyEvent.KEYCODE_DPAD_DOWN)
 
     fun scrollUp() = press(KeyEvent.KEYCODE_DPAD_UP)
+
+    fun close() = back()
+}
+
+class SortFilterRobot(
+    flow: FlowTestBase,
+) : ActivityScreenRobot(flow) {
+    fun awaitOption(label: String) = awaitText(label)
+
+    fun moveToFilterRow() = press(KeyEvent.KEYCODE_DPAD_DOWN)
+
+    fun cycleNext() = press(KeyEvent.KEYCODE_DPAD_RIGHT)
+
+    fun close() = back()
+}
+
+class SettingsRobot(
+    flow: FlowTestBase,
+) : ActivityScreenRobot(flow) {
+    fun awaitLabel(label: String) = awaitText(label)
+
+    fun awaitValue(value: String) = awaitText(value)
+
+    fun moveDown() = press(KeyEvent.KEYCODE_DPAD_DOWN)
+
+    fun cycleNext() = press(KeyEvent.KEYCODE_DPAD_RIGHT)
+
+    fun awaitPersisted(condition: () -> Boolean) = awaitCondition(condition)
 
     fun close() = back()
 }

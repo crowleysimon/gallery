@@ -46,13 +46,13 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class GalleryFlowTest : FlowTestBase() {
-    private val grid by lazy { GalleryGridRobot(composeRule, this) }
-    private val viewer by lazy { ViewerRobot(composeRule, this) }
-    private val search by lazy { SearchRobot(composeRule, this) }
-    private val favorites by lazy { FavoritesRobot(composeRule, this) }
-    private val actions by lazy { MediaActionsRobot(composeRule, this) }
-    private val selection by lazy { SelectionRobot(composeRule, this) }
-    private val details by lazy { DetailsRobot(composeRule, this) }
+    private val grid by lazy { GalleryGridRobot(this) }
+    private val viewer by lazy { ViewerRobot(this) }
+    private val search by lazy { SearchRobot(this) }
+    private val favorites by lazy { FavoritesRobot(this) }
+    private val actions by lazy { MediaActionsRobot(this) }
+    private val selection by lazy { SelectionRobot(this) }
+    private val details by lazy { DetailsRobot(this) }
 
     // ------------------------------------------------------------ browse/viewer
 
@@ -363,9 +363,9 @@ class GalleryFlowTest : FlowTestBase() {
 @RunWith(RobolectricTestRunner::class)
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class GalleryPartialAccessFlowTest : FlowTestBase(FlowAccess.Partial) {
-    private val grid by lazy { GalleryGridRobot(composeRule, this) }
-    private val favorites by lazy { FavoritesRobot(composeRule, this) }
-    private val access by lazy { AccessRobot(composeRule, this) }
+    private val grid by lazy { GalleryGridRobot(this) }
+    private val favorites by lazy { FavoritesRobot(this) }
+    private val access by lazy { AccessRobot(this) }
 
     @Test
     fun thePartialBannerAppearsAndOkRequestsMoreAccess() {
@@ -411,8 +411,8 @@ class GalleryPartialAccessFlowTest : FlowTestBase(FlowAccess.Partial) {
 @RunWith(RobolectricTestRunner::class)
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class GalleryDeniedAccessFlowTest : FlowTestBase(FlowAccess.Denied) {
-    private val grid by lazy { GalleryGridRobot(composeRule, this) }
-    private val access by lazy { AccessRobot(composeRule, this) }
+    private val grid by lazy { GalleryGridRobot(this) }
+    private val access by lazy { AccessRobot(this) }
 
     @Test
     fun deniedThenGrantedReachesTheGrid() {

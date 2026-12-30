@@ -1,8 +1,18 @@
 package com.crowleysimon.gallery.ui.screens.sortfilter
 
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
@@ -10,7 +20,6 @@ import com.crowleysimon.gallery.data.SettingsStore
 import com.crowleysimon.gallery.domain.MediaFilter
 import com.crowleysimon.gallery.domain.SortOrder
 import com.crowleysimon.gallery.testing.MainDispatcherRule
-import com.crowleysimon.gallery.testing.robots.settings.SortFilterRobot
 import com.crowleysimon.gallery.ui.theme.GalleryTheme
 import java.io.File
 import java.util.UUID
@@ -112,7 +121,7 @@ class SortFilterTest {
 @Config(sdk = [34])
 class SortFilterScreenTest {
     @get:Rule
-    val robot = SortFilterRobot()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private var state by mutableStateOf(SortFilterUiState())
     private var closeCalls = 0
@@ -121,7 +130,7 @@ class SortFilterScreenTest {
 
     private fun setScreen(initial: SortFilterUiState = SortFilterUiState()) {
         state = initial
-        robot.show {
+        composeRule.setContent {
             GalleryTheme {
                 SortFilterScreen(
                     state = state,
@@ -147,66 +156,70 @@ class SortFilterScreenTest {
                 )
             }
         }
+        composeRule.waitForIdle()
     }
 
     @Test
     fun theTwoRowsShowTheirCurrentValuesAndTheHintsAreHonest() {
         setScreen()
 
-        robot.assertRowDisplayed("Sort")
-        robot.assertValueDisplayed("Newest first")
-        robot.assertRowDisplayed("Filter")
-        robot.assertValueDisplayed("All")
-        robot.assertPickerFocused()
-        robot.assertAdjustmentHintExists()
-        robot.assertOkHintAbsent()
-        robot.assertBackHintAbsent()
+        composeRule.onNodeWithText("Sort").assertIsDisplayed()
+        composeRule.onNodeWithText("Newest first").assertIsDisplayed()
+        composeRule.onNodeWithText("Filter").assertIsDisplayed()
+        composeRule.onNodeWithText("All").assertIsDisplayed()
+        composeRule.onNodeWithTag("sort-filter-list").assertIsFocused()
+        composeRule.onNodeWithTag("hint-◀▶").assertExists()
+        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
+        composeRule.onNodeWithTag("hint-Back").assertDoesNotExist()
     }
 
     @Test
     fun leftAndRightAdjustTheSelectedRowAndOkCyclesIt() {
         setScreen()
 
-        robot.adjustSelectedRight()
-        robot.onIdle {
+        composeRule.onNodeWithTag("sort-filter-list").performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.runOnIdle {
             assertEquals(listOf(1), sortAdjustments)
             assertEquals("Oldest first", state.sort.display())
         }
-        robot.assertValueDisplayed("Oldest first")
+        composeRule.onNodeWithText("Oldest first").assertIsDisplayed()
 
-        robot.adjustSelectedWithOk()
-        robot.onIdle {
+        composeRule.onNodeWithTag("sort-filter-list").performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.runOnIdle {
             assertEquals(listOf(1, 1), sortAdjustments)
             assertEquals(SortOrder.NAME, state.sort)
         }
 
-        robot.adjustSelectedLeft()
-        robot.onIdle { assertEquals(listOf(1, 1, -1), sortAdjustments) }
+        composeRule.onNodeWithTag("sort-filter-list").performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.runOnIdle { assertEquals(listOf(1, 1, -1), sortAdjustments) }
 
-        robot.moveDown()
-        robot.adjustSelectedRight()
-        robot.onIdle {
+        composeRule.onNodeWithTag("sort-filter-list").performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.onNodeWithTag("sort-filter-list").performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.runOnIdle {
             assertEquals(listOf(1), filterAdjustments)
             assertEquals(MediaFilter.IMAGES, state.filter)
         }
-        robot.assertValueDisplayed("Images")
+        composeRule.onNodeWithText("Images").assertIsDisplayed()
     }
 
     @Test
     fun theValueHintAlsoAdjustsForTouch() {
         setScreen()
 
-        robot.clickValueHint()
-        robot.onIdle { assertEquals(listOf(1), sortAdjustments) }
+        composeRule.onNodeWithTag("hint-◀▶").performClick()
+        composeRule.runOnIdle { assertEquals(listOf(1), sortAdjustments) }
     }
 
     @Test
     fun backClosesTheScreen() {
         setScreen()
 
-        robot.pressBack()
+        composeRule.runOnUiThread {
+            composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
         assertEquals(1, closeCalls)
-        robot.assertBackHintAbsent()
+        composeRule.onNodeWithTag("hint-Back").assertDoesNotExist()
     }
 
     private fun SortOrder.display(): String = when (this) {

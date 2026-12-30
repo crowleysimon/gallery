@@ -1,13 +1,23 @@
 package com.crowleysimon.gallery.ui.screens.albums
 
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import com.crowleysimon.gallery.domain.Bucket
 import com.crowleysimon.gallery.testing.galleryItem
-import com.crowleysimon.gallery.testing.robots.ComponentActivityHarness
-import com.crowleysimon.gallery.testing.robots.photos.AlbumsScreenRobot
 import com.crowleysimon.gallery.ui.components.LocalRootEntryFocus
 import com.crowleysimon.gallery.ui.components.RootEntryFocus
 import com.crowleysimon.gallery.ui.nav.AppController
@@ -29,8 +39,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class AlbumsScreenTest {
     @get:Rule
-    val composeRule = ComponentActivityHarness()
-    private val screen = AlbumsScreenRobot(composeRule)
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val buckets = listOf(
         Bucket("camera", "Camera", 12, galleryItem(0).uri, 900),
@@ -52,7 +61,7 @@ class AlbumsScreenTest {
         controller: AppController? = null,
     ) {
         state = initial
-        screen.setContent {
+        composeRule.setContent {
             CompositionLocalProvider(LocalRootEntryFocus provides entryFocus) {
                 GalleryTheme {
                     AlbumsScreen(
@@ -71,99 +80,101 @@ class AlbumsScreenTest {
                 }
             }
         }
-        screen.waitForIdle()
+        composeRule.waitForIdle()
     }
 
     @Test
     fun theHeaderRowsAndCoverImagesRender() {
         setScreen()
 
-        screen.assertAlbumsHeaderDisplayed()
-        screen.assertAlbumCountDisplayed(3)
-        screen.assertAlbumRowDisplayed("Camera", 12)
+        composeRule.onAllNodesWithText("Albums").onFirst().assertIsDisplayed()
+        composeRule.onNodeWithText("3 albums", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Camera").assertIsDisplayed()
+        composeRule.onNodeWithText("12 items").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Camera").assertIsDisplayed()
     }
 
     @Test
     fun okOpensTheSelectedBucketAndDownMovesTheSelection() {
         setScreen()
-        screen.assertListFocused()
+        composeRule.onNodeWithTag("albums-list").assertIsFocused()
 
-        screen.pressListKey(Key.DirectionDown)
-        screen.pressListKey(Key.DirectionCenter)
+        composeRule.onNodeWithTag("albums-list").performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.onNodeWithTag("albums-list").performKeyInput { pressKey(Key.DirectionCenter) }
 
-        screen.runOnIdle { assertEquals(listOf("trips"), opened) }
+        composeRule.runOnIdle { assertEquals(listOf("trips"), opened) }
     }
 
     @Test
     fun callOpensTheSelectedBucket() {
         setScreen()
 
-        screen.pressListKey(Key.Call)
+        composeRule.onNodeWithTag("albums-list").performKeyInput { pressKey(Key.Call) }
 
-        screen.runOnIdle { assertEquals(listOf("camera"), opened) }
+        composeRule.runOnIdle { assertEquals(listOf("camera"), opened) }
     }
 
     @Test
     fun upFromTheFirstRowReachesTheTabsAndDownReturns() {
         setScreen()
 
-        screen.pressListKey(Key.DirectionUp)
-        screen.assertTabsFocused()
+        composeRule.onNodeWithTag("albums-list").performKeyInput { pressKey(Key.DirectionUp) }
+        composeRule.onNodeWithTag("tab-strip").assertIsFocused()
 
-        screen.pressTabsKey(Key.DirectionDown)
-        screen.assertListFocused()
+        composeRule.onNodeWithTag("tab-strip").performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.onNodeWithTag("albums-list").assertIsFocused()
     }
 
     @Test
     fun thePartialBannerSitsBetweenTheTabsAndTheList() {
         setScreen(AlbumsUiState(buckets = buckets, loading = false, partialAccess = true))
-        screen.assertPartialBannerDisplayed()
-        screen.assertListFocused()
+        composeRule.onNodeWithTag("partial-banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("albums-list").assertIsFocused()
 
-        screen.pressListKey(Key.DirectionUp)
-        screen.assertPartialBannerFocused()
+        composeRule.onNodeWithTag("albums-list").performKeyInput { pressKey(Key.DirectionUp) }
+        composeRule.onNodeWithTag("partial-banner").assertIsFocused()
 
-        screen.pressPartialBannerKey(Key.DirectionCenter)
-        screen.runOnIdle { assertEquals(1, selectMoreCalls) }
+        composeRule.onNodeWithTag("partial-banner").performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.runOnIdle { assertEquals(1, selectMoreCalls) }
 
-        screen.pressPartialBannerKey(Key.DirectionUp)
-        screen.assertTabsFocused()
+        composeRule.onNodeWithTag("partial-banner").performKeyInput { pressKey(Key.DirectionUp) }
+        composeRule.onNodeWithTag("tab-strip").assertIsFocused()
 
-        screen.pressTabsKey(Key.DirectionDown)
-        screen.assertListFocused()
+        composeRule.onNodeWithTag("tab-strip").performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.onNodeWithTag("albums-list").assertIsFocused()
 
-        screen.pressListKey(Key.DirectionUp)
-        screen.pressPartialBannerKey(Key.DirectionDown)
-        screen.assertListFocused()
+        composeRule.onNodeWithTag("albums-list").performKeyInput { pressKey(Key.DirectionUp) }
+        composeRule.onNodeWithTag("partial-banner").performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.onNodeWithTag("albums-list").assertIsFocused()
 
-        screen.clickPartialBanner()
-        screen.runOnIdle { assertEquals(2, selectMoreCalls) }
+        composeRule.onNodeWithTag("partial-banner").performClick()
+        composeRule.runOnIdle { assertEquals(2, selectMoreCalls) }
     }
 
     @Test
     fun starOpensAnOpenOnlyMenuForTheSelectedBucket() {
         setScreen()
 
-        screen.pressListKey(Key.Multiply)
-        screen.assertTextDisplayed("1 Open")
-        screen.assertHintBarAbsent()
+        composeRule.onNodeWithTag("albums-list").performKeyInput { pressKey(Key.Multiply) }
+        composeRule.onNodeWithText("1 Open").assertIsDisplayed()
+        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
 
-        screen.pressNumberedMenuKey(Key.One)
-        screen.runOnIdle { assertEquals(listOf("camera"), opened) }
+        composeRule.onNodeWithTag("numbered-menu").performKeyInput { pressKey(Key.One) }
+        composeRule.runOnIdle { assertEquals(listOf("camera"), opened) }
     }
 
     @Test
     fun starMenuOffersSlideshowAndSelectingItDismissesTheMenu() {
         setScreen()
 
-        screen.pressListKey(Key.Multiply)
-        screen.assertTextDisplayed("1 Open")
-        screen.assertTextDisplayed("2 Slideshow")
+        composeRule.onNodeWithTag("albums-list").performKeyInput { pressKey(Key.Multiply) }
+        composeRule.onNodeWithText("1 Open").assertIsDisplayed()
+        composeRule.onNodeWithText("2 Slideshow").assertIsDisplayed()
 
-        screen.pressNumberedMenuKey(Key.Two)
-        screen.waitForIdle()
-        screen.assertTextAbsent("2 Slideshow")
-        screen.runOnIdle {
+        composeRule.onNodeWithTag("numbered-menu").performKeyInput { pressKey(Key.Two) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("2 Slideshow").assertDoesNotExist()
+        composeRule.runOnIdle {
             assertTrue(opened.isEmpty())
             assertEquals(listOf("camera"), slideshows)
         }
@@ -174,27 +185,27 @@ class AlbumsScreenTest {
         val controller = AppController(Navigator())
         setScreen(controller = controller)
 
-        screen.runOnIdle { assertTrue(controller.handleKey(HardwareKey.Star)) }
-        screen.assertTextDisplayed("1 Open")
-        screen.pressNumberedMenuKey(Key.One)
-        screen.waitForIdle()
-        screen.assertTextAbsent("1 Open")
+        composeRule.runOnIdle { assertTrue(controller.handleKey(HardwareKey.Star)) }
+        composeRule.onNodeWithText("1 Open").assertIsDisplayed()
+        composeRule.onNodeWithTag("numbered-menu").performKeyInput { pressKey(Key.One) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("1 Open").assertDoesNotExist()
 
-        screen.runOnIdle {
+        composeRule.runOnIdle {
             assertTrue(controller.handleKey(HardwareKey.Pound))
             assertEquals(1, searchCalls)
             assertTrue(controller.handleKey(HardwareKey.Call))
         }
-        screen.runOnIdle { assertEquals(listOf("camera", "camera"), opened) }
+        composeRule.runOnIdle { assertEquals(listOf("camera", "camera"), opened) }
     }
 
     @Test
     fun hardwareShortcutsDoNotActBehindTheTabs() {
         val controller = AppController(Navigator())
         setScreen(controller = controller)
-        screen.pressListKey(Key.DirectionUp)
+        composeRule.onNodeWithTag("albums-list").performKeyInput { pressKey(Key.DirectionUp) }
 
-        screen.runOnIdle {
+        composeRule.runOnIdle {
             assertFalse(controller.handleKey(HardwareKey.Star))
             assertFalse(controller.handleKey(HardwareKey.Call))
         }
@@ -205,45 +216,45 @@ class AlbumsScreenTest {
     fun hintsAreHonestForTheListAndTabs() {
         setScreen()
 
-        screen.assertHintExists("Call")
-        screen.assertHintExists("*")
-        screen.assertHintExists("▲")
-        screen.assertHintExists("#")
-        screen.assertHintAbsent("OK")
-        screen.assertHintAbsent("Back")
+        composeRule.onNodeWithTag("hint-Call").assertExists()
+        composeRule.onNodeWithTag("hint-*").assertExists()
+        composeRule.onNodeWithTag("hint-▲").assertExists()
+        composeRule.onNodeWithTag("hint-#").assertExists()
+        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
+        composeRule.onNodeWithTag("hint-Back").assertDoesNotExist()
 
-        screen.pressListKey(Key.DirectionUp)
-        screen.assertHintExists("▼")
-        screen.assertHintAbsent("OK")
-        screen.assertHintAbsent("Back")
-        screen.assertHintAbsent("#")
+        composeRule.onNodeWithTag("albums-list").performKeyInput { pressKey(Key.DirectionUp) }
+        composeRule.onNodeWithTag("hint-▼").assertExists()
+        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
+        composeRule.onNodeWithTag("hint-Back").assertDoesNotExist()
+        composeRule.onNodeWithTag("hint-#").assertDoesNotExist()
     }
 
     @Test
     fun clearingTheListHandsFocusToTheEmptyState() {
         setScreen()
-        screen.assertListFocused()
+        composeRule.onNodeWithTag("albums-list").assertIsFocused()
 
         state = AlbumsUiState(buckets = emptyList(), loading = false)
-        screen.waitForIdle()
+        composeRule.waitForIdle()
 
-        screen.assertEmptyStateFocused()
-        screen.pressEmptyStateKey(Key.DirectionUp)
-        screen.assertTabsFocused()
+        composeRule.onNodeWithTag("albums-empty").assertIsFocused()
+        composeRule.onNodeWithTag("albums-empty").performKeyInput { pressKey(Key.DirectionUp) }
+        composeRule.onNodeWithTag("tab-strip").assertIsFocused()
     }
 
     @Test
     fun anEmptyAlbumListShowsAMessageAndStillReachesTheTabs() {
         setScreen(AlbumsUiState(buckets = emptyList(), loading = false))
 
-        screen.assertEmptyStateDisplayed()
-        screen.assertTextDisplayed("No albums match this view")
-        screen.assertHintExists("#")
-        screen.assertHintExists("*")
-        screen.assertHintAbsent("OK")
+        composeRule.onNodeWithTag("albums-empty").assertIsDisplayed()
+        composeRule.onNodeWithText("No albums match this view").assertIsDisplayed()
+        composeRule.onNodeWithTag("hint-#").assertExists()
+        composeRule.onNodeWithTag("hint-*").assertExists()
+        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
 
-        screen.pressEmptyStateKey(Key.DirectionUp)
-        screen.assertTabsFocused()
+        composeRule.onNodeWithTag("albums-empty").performKeyInput { pressKey(Key.DirectionUp) }
+        composeRule.onNodeWithTag("tab-strip").assertIsFocused()
     }
 
     @Test
@@ -251,48 +262,51 @@ class AlbumsScreenTest {
         val controller = AppController(Navigator())
         setScreen(AlbumsUiState(buckets = emptyList(), loading = false), controller = controller)
 
-        screen.pressEmptyStateKey(Key.Multiply)
-        screen.runOnIdle { assertEquals(1, emptyActionCalls) }
+        composeRule.onNodeWithTag("albums-empty").performKeyInput { pressKey(Key.Multiply) }
+        composeRule.runOnIdle { assertEquals(1, emptyActionCalls) }
 
-        screen.runOnIdle { assertTrue(controller.handleKey(HardwareKey.Star)) }
-        screen.runOnIdle { assertEquals(2, emptyActionCalls) }
+        composeRule.runOnIdle { assertTrue(controller.handleKey(HardwareKey.Star)) }
+        composeRule.runOnIdle { assertEquals(2, emptyActionCalls) }
 
-        screen.clickHint("*")
-        screen.runOnIdle { assertEquals(3, emptyActionCalls) }
+        composeRule.onNodeWithTag("hint-*").performClick()
+        composeRule.runOnIdle { assertEquals(3, emptyActionCalls) }
     }
 
     @Test
     fun aTabSwitchStartsOnTheStripAndSwitchingTabsReportsTheChoice() {
         setScreen(entryFocus = RootEntryFocus.Tabs)
-        screen.assertTabsFocused()
+        composeRule.onNodeWithTag("tab-strip").assertIsFocused()
 
-        screen.pressTabsKey(Key.DirectionRight)
-        screen.runOnIdle { assertEquals(listOf(RootTab.FAVORITES), tabs) }
+        composeRule.onNodeWithTag("tab-strip").performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.runOnIdle { assertEquals(listOf(RootTab.FAVORITES), tabs) }
     }
 
     @Test
     fun backExits() {
         setScreen()
 
-        screen.pressBack()
+        composeRule.runOnUiThread {
+            composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
 
-        screen.runOnIdle { assertEquals(1, exitCalls) }
+        composeRule.runOnIdle { assertEquals(1, exitCalls) }
     }
 
     @Test
     fun poundOpensSearchFromTheAlbumListAndTheHintIsTappable() {
         val controller = AppController(Navigator())
         setScreen(controller = controller)
-        screen.assertListFocused()
+        composeRule.onNodeWithTag("albums-list").assertIsFocused()
 
-        screen.pressListKey(Key.Pound)
-        screen.runOnIdle { assertEquals(1, searchCalls) }
+        composeRule.onNodeWithTag("albums-list").performKeyInput { pressKey(Key.Pound) }
+        composeRule.runOnIdle { assertEquals(1, searchCalls) }
 
-        screen.runOnIdle { assertTrue(controller.handleKey(HardwareKey.Pound)) }
+        composeRule.runOnIdle { assertTrue(controller.handleKey(HardwareKey.Pound)) }
         assertEquals(2, searchCalls)
 
-        screen.assertHintExists("#")
-        screen.clickHint("#")
+        composeRule.onNodeWithTag("hint-#").assertExists()
+        composeRule.onNodeWithTag("hint-#").performClick()
         assertEquals(3, searchCalls)
     }
 }

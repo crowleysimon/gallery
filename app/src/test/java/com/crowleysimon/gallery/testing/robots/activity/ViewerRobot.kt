@@ -1,13 +1,12 @@
 package com.crowleysimon.gallery.testing.robots.activity
 
 import android.view.KeyEvent
+import androidx.compose.ui.test.onNodeWithTag
 import com.crowleysimon.gallery.testing.FlowTestBase
-import com.crowleysimon.gallery.testing.robots.GalleryComposeRule
 
 class ViewerRobot(
-    composeRule: GalleryComposeRule,
     flow: FlowTestBase,
-) : ActivityScreenRobot(composeRule, flow) {
+) : ActivityScreenRobot(flow) {
     fun awaitItem(filename: String) = awaitText(filename)
 
     fun awaitItemGone(filename: String) = awaitNoText(filename)
@@ -54,7 +53,9 @@ class ViewerRobot(
 
     fun seekBackward() = press(KeyEvent.KEYCODE_DPAD_LEFT)
 
-    fun assertImagePresent() = assertTagExists("viewer-image")
+    fun assertImagePresent() {
+        composeRule.onNodeWithTag("viewer-image").assertExists()
+    }
 
     fun close() = back()
 }

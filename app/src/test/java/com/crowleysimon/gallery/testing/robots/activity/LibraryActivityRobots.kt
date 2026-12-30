@@ -1,15 +1,19 @@
 package com.crowleysimon.gallery.testing.robots.activity
 
 import android.view.KeyEvent
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.onNodeWithTag
 import com.crowleysimon.gallery.data.AccessChecker
 import com.crowleysimon.gallery.testing.FlowTestBase
-import com.crowleysimon.gallery.testing.robots.GalleryComposeRule
 
 class GalleryGridRobot(
-    composeRule: GalleryComposeRule,
     flow: FlowTestBase,
-) : ActivityScreenRobot(composeRule, flow) {
+) : ActivityScreenRobot(flow) {
     fun awaitItems(count: Int) = awaitItemCount(count)
+
+    fun awaitEmpty(message: String) = awaitText(message)
+
+    fun awaitHintGone(text: String) = awaitNoText(text)
 
     fun openFocusedItem() = press(KeyEvent.KEYCODE_DPAD_CENTER)
 
@@ -31,9 +35,8 @@ class GalleryGridRobot(
 }
 
 class FavoritesRobot(
-    composeRule: GalleryComposeRule,
     flow: FlowTestBase,
-) : ActivityScreenRobot(composeRule, flow) {
+) : ActivityScreenRobot(flow) {
     fun openFromGrid(partialAccess: Boolean = false) {
         press(KeyEvent.KEYCODE_DPAD_UP)
         if (partialAccess) press(KeyEvent.KEYCODE_DPAD_UP)
@@ -41,9 +44,15 @@ class FavoritesRobot(
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
     }
 
+    fun openFromAlbums() = press(KeyEvent.KEYCODE_DPAD_RIGHT)
+
     fun awaitItems(count: Int) = awaitItemCount(count)
 
     fun awaitEmpty(message: String) = awaitText(message)
+
+    fun focusFirstItem() = press(KeyEvent.KEYCODE_DPAD_DOWN)
+
+    fun openActions() = press(KeyEvent.KEYCODE_STAR)
 
     fun openFirstItem() {
         press(KeyEvent.KEYCODE_DPAD_DOWN)
@@ -56,10 +65,11 @@ class FavoritesRobot(
 }
 
 class SearchRobot(
-    composeRule: GalleryComposeRule,
     flow: FlowTestBase,
-) : ActivityScreenRobot(composeRule, flow) {
+) : ActivityScreenRobot(flow) {
     fun awaitOpen() = awaitText("Query")
+
+    fun awaitHint(text: String) = awaitText(text)
 
     /** Hardware letters reach the focused field through MainActivity.dispatchKeyEvent. */
     fun typeUsingHardwareKeyboard(text: String) {
@@ -76,18 +86,23 @@ class SearchRobot(
 
     fun awaitResultGone(resultRow: String) = awaitNoText(resultRow)
 
+    fun focusResults() = press(KeyEvent.KEYCODE_DPAD_DOWN)
+
     fun openFirstResult() {
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         press(KeyEvent.KEYCODE_DPAD_CENTER)
     }
 
+    fun openFirstResultWithDigit() = press(KeyEvent.KEYCODE_1)
+
+    fun openFocusedResultDetails() = press(KeyEvent.KEYCODE_STAR)
+
     fun close() = back()
 }
 
 class AlbumsRobot(
-    composeRule: GalleryComposeRule,
     flow: FlowTestBase,
-) : ActivityScreenRobot(composeRule, flow) {
+) : ActivityScreenRobot(flow) {
     fun openFromGrid() {
         press(KeyEvent.KEYCODE_DPAD_UP)
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
@@ -96,6 +111,8 @@ class AlbumsRobot(
     fun awaitAlbumCount(count: Int) = awaitContains("$count albums")
 
     fun awaitAlbum(name: String) = awaitText(name)
+
+    fun awaitEmpty(message: String) = awaitText(message)
 
     fun focusSecondAlbum() {
         press(KeyEvent.KEYCODE_DPAD_DOWN)
@@ -121,9 +138,8 @@ class AlbumsRobot(
 }
 
 class AccessRobot(
-    composeRule: GalleryComposeRule,
     flow: FlowTestBase,
-) : ActivityScreenRobot(composeRule, flow) {
+) : ActivityScreenRobot(flow) {
     fun awaitPartialBanner(text: String) = awaitText(text)
 
     fun focusPartialBanner(searchHint: String) {
@@ -131,9 +147,13 @@ class AccessRobot(
         awaitNoText(searchHint)
     }
 
-    fun assertPartialBannerFocused() = assertTagFocused("partial-banner")
+    fun assertPartialBannerFocused() {
+        composeRule.onNodeWithTag("partial-banner").assertIsFocused()
+    }
 
     fun requestMoreAccess() = press(KeyEvent.KEYCODE_DPAD_CENTER)
+
+    fun requestAccess() = press(KeyEvent.KEYCODE_DPAD_CENTER)
 
     fun awaitFullAccessRequest() {
         awaitCondition {
@@ -144,4 +164,8 @@ class AccessRobot(
     fun awaitDeniedTitle(text: String) = awaitText(text)
 
     fun awaitDeniedTitleGone(text: String) = awaitNoText(text)
+
+    fun awaitOnboardingTitle(text: String) = awaitText(text)
+
+    fun awaitOnboardingTitleGone(text: String) = awaitNoText(text)
 }

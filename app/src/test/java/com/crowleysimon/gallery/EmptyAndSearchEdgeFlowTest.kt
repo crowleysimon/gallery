@@ -1,10 +1,18 @@
 package com.crowleysimon.gallery
 
 import android.view.KeyEvent
-import com.crowleysimon.gallery.data.AccessChecker
 import com.crowleysimon.gallery.data.AccessState
 import com.crowleysimon.gallery.testing.FlowAccess
 import com.crowleysimon.gallery.testing.FlowTestBase
+import com.crowleysimon.gallery.testing.robots.activity.AccessRobot
+import com.crowleysimon.gallery.testing.robots.activity.AlbumsRobot
+import com.crowleysimon.gallery.testing.robots.activity.DetailsRobot
+import com.crowleysimon.gallery.testing.robots.activity.FavoritesRobot
+import com.crowleysimon.gallery.testing.robots.activity.GalleryGridRobot
+import com.crowleysimon.gallery.testing.robots.activity.MediaActionsRobot
+import com.crowleysimon.gallery.testing.robots.activity.SearchRobot
+import com.crowleysimon.gallery.testing.robots.activity.SettingsRobot
+import com.crowleysimon.gallery.testing.robots.activity.ViewerRobot
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import org.junit.Assert.assertEquals
@@ -22,98 +30,92 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class SearchAndFavoritesEdgeFlowTest : FlowTestBase() {
+    private val grid by lazy { GalleryGridRobot(this) }
+    private val search by lazy { SearchRobot(this) }
+    private val details by lazy { DetailsRobot(this) }
+    private val viewer by lazy { ViewerRobot(this) }
+    private val favorites by lazy { FavoritesRobot(this) }
+    private val actions by lazy { MediaActionsRobot(this) }
 
     @Test
     fun searchNoMatchesThenMatchOpensDetailsAndBackReturnsFieldThenCloses() {
-        awaitCount(8)
+        grid.awaitItems(8)
 
-        key(KeyEvent.KEYCODE_POUND)
-        awaitText("Query")
-        awaitText(str(R.string.search_start))
+        grid.openSearch()
+        search.awaitOpen()
+        search.awaitHint(str(R.string.search_start))
 
         // Unmatched query displays "No matches".
-        typeText("zzz")
-        awaitText(str(R.string.search_empty))
+        search.typeUsingHardwareKeyboard("zzz")
+        search.awaitHint(str(R.string.search_empty))
 
         // Back from empty field closes Search; reopen fresh for a matching query.
-        pressBack()
-        awaitCount(8)
+        search.close()
+        grid.awaitItems(8)
 
-        key(KeyEvent.KEYCODE_POUND)
-        awaitText("Query")
-        typeText("eagle")
-        awaitText("1 eagle.jpg")
+        grid.openSearch()
+        search.awaitOpen()
+        search.typeUsingHardwareKeyboard("eagle")
+        search.awaitSingleResult("eagle.jpg")
 
         // Down moves focus to results; Back from results returns focus to field.
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        awaitText(str(R.string.hint_field))
-        pressBack()
-        awaitText(str(R.string.hint_results))
+        search.focusResults()
+        search.awaitHint(str(R.string.hint_field))
+        search.close()
+        search.awaitHint(str(R.string.hint_results))
 
         // Down again to results; `*` opens Details for eagle.jpg.
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_STAR)
+        search.focusResults()
+        search.openFocusedResultDetails()
         // Origin: Search (never renders "Dimensions").
-        awaitText("Dimensions")
-        awaitText("eagle.jpg")
+        details.awaitOpen()
+        details.awaitMetadata("eagle.jpg")
 
         // Back from Details returns to Search (focus restored to field);
         // Back again closes Search back to Photos.
-        pressBack()
-        awaitText("1 eagle.jpg")
-        pressBack()
-        awaitCount(8)
+        details.close()
+        search.awaitSingleResult("eagle.jpg")
+        search.close()
+        grid.awaitItems(8)
     }
 
     @Test
     fun searchDigitShortcutOpensResultDirectlyInViewer() {
-        awaitCount(8)
+        grid.awaitItems(8)
 
-        key(KeyEvent.KEYCODE_POUND)
-        awaitText("Query")
-        typeText("cactus")
-        awaitText("1 cactus.jpg")
+        grid.openSearch()
+        search.awaitOpen()
+        search.typeUsingHardwareKeyboard("cactus")
+        search.awaitSingleResult("cactus.jpg")
 
         // Move focus to results and press digit `1` to open directly.
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_1)
+        search.focusResults()
+        search.openFirstResultWithDigit()
 
-        awaitText("cactus.jpg")
-        awaitNoText("1 cactus.jpg")
+        viewer.awaitItem("cactus.jpg")
+        search.awaitResultGone("1 cactus.jpg")
     }
 
     @Test
     fun favoritesTabUnfavoriteViaActionsShowsEmptyState() {
-        awaitCount(8)
+        grid.awaitItems(8)
         seedFavorite(itemUri(0))
 
         // Switch Photos -> Albums -> Favorites.
-        key(KeyEvent.KEYCODE_DPAD_UP)
-        key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        awaitCount(1)
+        favorites.openFromGrid()
+        favorites.awaitItems(1)
 
         // Enter Favorites grid and open Actions (`*`).
         // Favorites hides Select and Sort & filter, so: 1 Slideshow, 2 Unfavorite.
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_STAR)
-        awaitText("2 Unfavorite")
-        awaitNoText("Sort & filter")
+        favorites.focusFirstItem()
+        favorites.openActions()
+        actions.awaitOption("2 Unfavorite")
+        actions.awaitOptionGone("Sort & filter")
 
-        key(KeyEvent.KEYCODE_2)
+        actions.unfavoriteFocusedItem()
 
-        awaitText(str(R.string.favorites_empty))
-        composeRule.waitUntil(5_000) { favoriteCount() == 0 }
-    }
-
-    private fun typeText(text: String) {
-        text.forEach { character ->
-            val keyCode = when (character) {
-                in 'a'..'z' -> KeyEvent.KEYCODE_A + (character - 'a')
-                else -> error("only lower-case letters are used by this test: $character")
-            }
-            key(keyCode)
-        }
+        favorites.awaitEmpty(str(R.string.favorites_empty))
+        favorites.awaitStoredCount(0, ::favoriteCount)
     }
 }
 
@@ -126,39 +128,43 @@ class SearchAndFavoritesEdgeFlowTest : FlowTestBase() {
 @RunWith(RobolectricTestRunner::class)
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class GalleryEmptyLibraryFlowTest : FlowTestBase(seed = emptyList()) {
+    private val grid by lazy { GalleryGridRobot(this) }
+    private val albums by lazy { AlbumsRobot(this) }
+    private val favorites by lazy { FavoritesRobot(this) }
+    private val actions by lazy { MediaActionsRobot(this) }
+    private val settingsScreen by lazy { SettingsRobot(this) }
 
     @Test
     fun emptyLibraryShowsEmptyStatesAndStarStillReachesGlobalActions() {
         // Photos tab empty state.
-        awaitText(str(R.string.photos_empty))
+        grid.awaitEmpty(str(R.string.photos_empty))
 
         // `*` on empty Photos offers Sort & filter and Settings, never Favorite/Delete.
-        key(KeyEvent.KEYCODE_STAR)
-        awaitText("1 Sort & filter")
-        awaitText("2 Settings")
-        awaitNoText("Favorite")
-        awaitNoText("Delete")
+        grid.openActions()
+        actions.awaitOption("1 Sort & filter")
+        actions.awaitOption("2 Settings")
+        actions.awaitOptionGone("Favorite")
+        actions.awaitOptionGone("Delete")
 
         // Open Settings from empty Actions and return to empty Photos.
-        key(KeyEvent.KEYCODE_2)
-        awaitText(str(R.string.settings_grid_columns))
-        pressBack()
-        awaitText(str(R.string.photos_empty))
+        actions.openSettings(KeyEvent.KEYCODE_2)
+        settingsScreen.awaitLabel(str(R.string.settings_grid_columns))
+        settingsScreen.close()
+        grid.awaitEmpty(str(R.string.photos_empty))
 
         // Switch to Albums tab -> empty albums state.
-        key(KeyEvent.KEYCODE_DPAD_UP)
-        key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        awaitText(str(R.string.albums_empty))
+        albums.openFromGrid()
+        albums.awaitEmpty(str(R.string.albums_empty))
 
         // Switch to Favorites tab -> empty favorites state; `*` offers only Settings.
-        key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        awaitText(str(R.string.favorites_empty))
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_STAR)
-        awaitText("1 Settings")
-        awaitNoText("Sort & filter")
-        pressBack()
-        awaitText(str(R.string.favorites_empty))
+        favorites.openFromAlbums()
+        favorites.awaitEmpty(str(R.string.favorites_empty))
+        favorites.focusFirstItem()
+        favorites.openActions()
+        actions.awaitOption("1 Settings")
+        actions.awaitOptionGone("Sort & filter")
+        actions.dismiss()
+        favorites.awaitEmpty(str(R.string.favorites_empty))
     }
 }
 
@@ -170,20 +176,20 @@ class GalleryEmptyLibraryFlowTest : FlowTestBase(seed = emptyList()) {
 @RunWith(RobolectricTestRunner::class)
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class GalleryOnboardingFlowTest : FlowTestBase(FlowAccess.NotRequested) {
+    private val grid by lazy { GalleryGridRobot(this) }
+    private val access by lazy { AccessRobot(this) }
 
     @Test
     fun firstRunOnboardingRequestsPermissionsAndGrantingEntersPhotosGrid() {
-        awaitText(str(R.string.permission_not_requested_title))
+        access.awaitOnboardingTitle(str(R.string.permission_not_requested_title))
         assertEquals(AccessState.NotRequested, currentAccess())
 
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.waitUntil(5_000) {
-            lastRequestedPermissions().toSet() == AccessChecker.permissions.toSet()
-        }
+        access.requestAccess()
+        access.awaitFullAccessRequest()
 
         grantFullAccess()
 
-        awaitCount(8)
-        awaitNoText(str(R.string.permission_not_requested_title))
+        grid.awaitItems(8)
+        access.awaitOnboardingTitleGone(str(R.string.permission_not_requested_title))
     }
 }

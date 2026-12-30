@@ -1,9 +1,18 @@
 package com.crowleysimon.gallery.ui.screens.actions
 
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import com.crowleysimon.gallery.domain.MediaItem
 import com.crowleysimon.gallery.domain.MediaType
 import com.crowleysimon.gallery.testing.galleryItem
-import com.crowleysimon.gallery.testing.robots.actions.ActionsRobot
+import com.crowleysimon.gallery.ui.theme.GalleryTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -16,7 +25,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class ActionsScreenTest {
     @get:Rule
-    val actions = ActionsRobot()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val item = galleryItem(0, name = "Beach.jpg")
     private var favorite = false
@@ -39,90 +48,95 @@ class ActionsScreenTest {
         requestedCount: Int = if (items.isEmpty()) 0 else items.size,
     ) {
         favorite = isFavorite
-        actions.showScreen(
-            state = ActionsUiState(
-                items = items,
-                favorite = favorite,
-                loading = loading,
-                requestedCount = requestedCount,
-            ),
-            allowSortFilter = allowSortFilter,
-            callbacks = ActionsCallbacks(
-                onToggleFavorite = { toggleCalls++ },
-                onShare = { shares += it },
-                onDelete = { deletes += it },
-                onDetails = { details += it },
-                onSelect = { selects += it },
-                onSlideshow = { slideshows += it },
-                onSortFilter = { sortFilterCalls++ },
-                onSettings = { settingsCalls++ },
-                onClose = { closeCalls++ },
-            ),
-            allowSelect = allowSelect,
-        )
+        composeRule.setContent {
+            GalleryTheme {
+                ActionsScreen(
+                    state = ActionsUiState(
+                        items = items,
+                        favorite = favorite,
+                        loading = loading,
+                        requestedCount = requestedCount,
+                    ),
+                    allowSortFilter = allowSortFilter,
+                    callbacks = ActionsCallbacks(
+                        onToggleFavorite = { toggleCalls++ },
+                        onShare = { shares += it },
+                        onDelete = { deletes += it },
+                        onDetails = { details += it },
+                        onSelect = { selects += it },
+                        onSlideshow = { slideshows += it },
+                        onSortFilter = { sortFilterCalls++ },
+                        onSettings = { settingsCalls++ },
+                        onClose = { closeCalls++ },
+                    ),
+                    allowSelect = allowSelect,
+                )
+            }
+        }
+        composeRule.waitForIdle()
     }
 
     @Test
     fun aSinglePhotoOffersAllEightNumberedActions() {
         setScreen()
 
-        actions.assertMenuFocused()
-        actions.assertActionsDisplayed("1 Slideshow")
-        actions.assertActionsDisplayed("2 Favorite")
-        actions.assertActionsDisplayed("3 Share")
-        actions.assertActionsDisplayed("4 Delete")
-        actions.assertActionsDisplayed("5 Details")
-        actions.assertActionsDisplayed("6 Select")
-        actions.assertActionsDisplayed("7 Sort & filter")
-        actions.assertActionsDisplayed("8 Settings")
-        actions.assertNoHintBar()
+        composeRule.onNodeWithTag("actions-list").assertIsFocused()
+        composeRule.onNodeWithText("1 Slideshow").assertIsDisplayed()
+        composeRule.onNodeWithText("2 Favorite").assertIsDisplayed()
+        composeRule.onNodeWithText("3 Share").assertIsDisplayed()
+        composeRule.onNodeWithText("4 Delete").assertIsDisplayed()
+        composeRule.onNodeWithText("5 Details").assertIsDisplayed()
+        composeRule.onNodeWithText("6 Select").assertIsDisplayed()
+        composeRule.onNodeWithText("7 Sort & filter").assertIsDisplayed()
+        composeRule.onNodeWithText("8 Settings").assertIsDisplayed()
+        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
     }
 
     @Test
     fun aFavoriteItemFlipsTheSecondLabel() {
         setScreen(isFavorite = true)
 
-        actions.assertActionsDisplayed("2 Unfavorite")
-        actions.assertActionsDisplayed("1 Slideshow")
+        composeRule.onNodeWithText("2 Unfavorite").assertIsDisplayed()
+        composeRule.onNodeWithText("1 Slideshow").assertIsDisplayed()
     }
 
     @Test
     fun numberShortcutsAndOkRunTheAction() {
         setScreen()
 
-        actions.pressShortcut(2)
-        actions.runOnIdle { assertEquals(1, toggleCalls) }
+        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Two) }
+        composeRule.runOnIdle { assertEquals(1, toggleCalls) }
 
         // Re-composition keeps the second row selected; OK repeats the action.
-        actions.confirmSelectedAction()
-        actions.runOnIdle { assertEquals(2, toggleCalls) }
+        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.runOnIdle { assertEquals(2, toggleCalls) }
 
-        actions.pressShortcut(3)
-        actions.runOnIdle { assertEquals(listOf(listOf(item.uri)), shares) }
+        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Three) }
+        composeRule.runOnIdle { assertEquals(listOf(listOf(item.uri)), shares) }
 
-        actions.pressShortcut(4)
-        actions.runOnIdle { assertEquals(listOf(listOf(item.uri)), deletes) }
+        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Four) }
+        composeRule.runOnIdle { assertEquals(listOf(listOf(item.uri)), deletes) }
 
-        actions.pressShortcut(5)
-        actions.runOnIdle { assertEquals(listOf(item.uri), details) }
+        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Five) }
+        composeRule.runOnIdle { assertEquals(listOf(item.uri), details) }
 
-        actions.pressShortcut(6)
-        actions.runOnIdle { assertEquals(listOf(item.uri), selects) }
+        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Six) }
+        composeRule.runOnIdle { assertEquals(listOf(item.uri), selects) }
 
-        actions.pressShortcut(7)
-        actions.runOnIdle { assertEquals(1, sortFilterCalls) }
+        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Seven) }
+        composeRule.runOnIdle { assertEquals(1, sortFilterCalls) }
 
-        actions.pressShortcut(8)
-        actions.runOnIdle { assertEquals(1, settingsCalls) }
+        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Eight) }
+        composeRule.runOnIdle { assertEquals(1, settingsCalls) }
     }
 
     @Test
     fun slideshowRunsForASinglePhotoAndIsNumberedFirst() {
         setScreen()
 
-        actions.pressShortcut(1)
+        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.One) }
 
-        actions.runOnIdle { assertEquals(listOf(item.uri), slideshows) }
+        composeRule.runOnIdle { assertEquals(listOf(item.uri), slideshows) }
     }
 
     @Test
@@ -130,23 +144,23 @@ class ActionsScreenTest {
         val video = galleryItem(1, name = "Clip.mp4", type = MediaType.VIDEO)
         setScreen(items = listOf(video))
 
-        actions.assertActionsDisplayed("1 Favorite")
-        actions.assertActionsDisplayed("2 Share")
-        actions.assertActionsDisplayed("6 Sort & filter")
-        actions.assertActionsDisplayed("7 Settings")
-        actions.assertActionsAbsent("Slideshow")
+        composeRule.onNodeWithText("1 Favorite").assertIsDisplayed()
+        composeRule.onNodeWithText("2 Share").assertIsDisplayed()
+        composeRule.onNodeWithText("6 Sort & filter").assertIsDisplayed()
+        composeRule.onNodeWithText("7 Settings").assertIsDisplayed()
+        composeRule.onNodeWithText("Slideshow").assertDoesNotExist()
     }
 
     @Test
     fun albumAndFavoritesSourcesOmitSelect() {
         setScreen(allowSelect = false)
 
-        actions.assertActionsDisplayed("1 Slideshow")
-        actions.assertActionsDisplayed("5 Details")
-        actions.assertActionsDisplayed("6 Sort & filter")
-        actions.assertActionsDisplayed("7 Settings")
-        actions.assertActionsAbsent("Select")
-        actions.assertActionsAbsent("8")
+        composeRule.onNodeWithText("1 Slideshow").assertIsDisplayed()
+        composeRule.onNodeWithText("5 Details").assertIsDisplayed()
+        composeRule.onNodeWithText("6 Sort & filter").assertIsDisplayed()
+        composeRule.onNodeWithText("7 Settings").assertIsDisplayed()
+        composeRule.onNodeWithText("Select").assertDoesNotExist()
+        composeRule.onNodeWithText("8").assertDoesNotExist()
     }
 
     @Test
@@ -154,16 +168,16 @@ class ActionsScreenTest {
         val other = galleryItem(1)
         setScreen(items = listOf(item, other))
 
-        actions.assertActionsDisplayed("1 Share")
-        actions.assertActionsDisplayed("2 Delete")
-        actions.assertActionsDisplayed("3 Sort & filter")
-        actions.assertActionsDisplayed("4 Settings")
-        actions.assertActionsAbsent("Slideshow")
-        actions.assertActionsAbsent("Details")
-        actions.assertActionsAbsent("Select")
+        composeRule.onNodeWithText("1 Share").assertIsDisplayed()
+        composeRule.onNodeWithText("2 Delete").assertIsDisplayed()
+        composeRule.onNodeWithText("3 Sort & filter").assertIsDisplayed()
+        composeRule.onNodeWithText("4 Settings").assertIsDisplayed()
+        composeRule.onNodeWithText("Slideshow").assertDoesNotExist()
+        composeRule.onNodeWithText("Details").assertDoesNotExist()
+        composeRule.onNodeWithText("Select").assertDoesNotExist()
 
-        actions.pressShortcut(1)
-        actions.runOnIdle {
+        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.One) }
+        composeRule.runOnIdle {
             assertEquals(listOf(listOf(item.uri, other.uri)), shares)
         }
     }
@@ -172,62 +186,65 @@ class ActionsScreenTest {
     fun aVanishedItemShowsAnHonestMessageAlongsideTheGlobalRoutes() {
         setScreen(items = emptyList(), requestedCount = 1)
 
-        actions.assertActionsDisplayed("This item is no longer available")
+        composeRule.onNodeWithText("This item is no longer available").assertIsDisplayed()
         // The dead item rows are gone, but Settings stays reachable so the
         // menu is not a trap.
-        actions.assertActionsDisplayed("1 Sort & filter")
-        actions.assertActionsDisplayed("2 Settings")
-        actions.assertActionsAbsent("Share")
-        actions.assertActionsAbsent("Delete")
-        actions.assertActionsAbsent("Details")
-        actions.assertActionsAbsent("Favorite")
-        actions.assertNoHintBar()
+        composeRule.onNodeWithText("1 Sort & filter").assertIsDisplayed()
+        composeRule.onNodeWithText("2 Settings").assertIsDisplayed()
+        composeRule.onNodeWithText("Share").assertDoesNotExist()
+        composeRule.onNodeWithText("Delete").assertDoesNotExist()
+        composeRule.onNodeWithText("Details").assertDoesNotExist()
+        composeRule.onNodeWithText("Favorite").assertDoesNotExist()
+        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
     }
 
     @Test
     fun anEmptyLibraryMenuOffersSortFilterAndSettingsOnly() {
         setScreen(items = emptyList())
 
-        actions.assertActionsDisplayed("1 Sort & filter")
-        actions.assertActionsDisplayed("2 Settings")
-        actions.assertActionsAbsent("Share")
-        actions.assertActionsAbsent("Delete")
-        actions.assertActionsAbsent("Details")
-        actions.assertActionsAbsent("Favorite")
-        actions.assertActionsAbsent("Slideshow")
-        actions.assertNoHintBar()
+        composeRule.onNodeWithText("1 Sort & filter").assertIsDisplayed()
+        composeRule.onNodeWithText("2 Settings").assertIsDisplayed()
+        composeRule.onNodeWithText("Share").assertDoesNotExist()
+        composeRule.onNodeWithText("Delete").assertDoesNotExist()
+        composeRule.onNodeWithText("Details").assertDoesNotExist()
+        composeRule.onNodeWithText("Favorite").assertDoesNotExist()
+        composeRule.onNodeWithText("Slideshow").assertDoesNotExist()
+        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
 
-        actions.pressShortcut(1)
-        actions.runOnIdle { assertEquals(1, sortFilterCalls) }
-        actions.pressShortcut(2)
-        actions.runOnIdle { assertEquals(1, settingsCalls) }
+        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.One) }
+        composeRule.runOnIdle { assertEquals(1, sortFilterCalls) }
+        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Two) }
+        composeRule.runOnIdle { assertEquals(1, settingsCalls) }
     }
 
     @Test
     fun favoritesHideTheDeadSortAndFilterRow() {
         setScreen(allowSortFilter = false)
 
-        actions.assertActionsAbsent("Sort & filter")
-        actions.assertActionsDisplayed("7 Settings")
+        composeRule.onNodeWithText("Sort & filter").assertDoesNotExist()
+        composeRule.onNodeWithText("7 Settings").assertIsDisplayed()
     }
 
     @Test
     fun anEmptyFavoritesMenuStillReachesSettings() {
         setScreen(items = emptyList(), allowSortFilter = false)
 
-        actions.assertActionsDisplayed("1 Settings")
-        actions.assertActionsAbsent("Sort & filter")
-        actions.pressShortcut(1)
-        actions.runOnIdle { assertEquals(1, settingsCalls) }
+        composeRule.onNodeWithText("1 Settings").assertIsDisplayed()
+        composeRule.onNodeWithText("Sort & filter").assertDoesNotExist()
+        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.One) }
+        composeRule.runOnIdle { assertEquals(1, settingsCalls) }
     }
 
     @Test
     fun backClosesTheScreen() {
         setScreen()
 
-        actions.back()
+        composeRule.runOnUiThread {
+            composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
         assertEquals(1, closeCalls)
         assertTrue(details.isEmpty())
-        actions.assertNoHintBar()
+        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
     }
 }

@@ -3,21 +3,17 @@ package com.crowleysimon.gallery.testing.robots.activity
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import com.crowleysimon.gallery.testing.FlowTestBase
-import com.crowleysimon.gallery.testing.robots.GalleryAppRobot
-import com.crowleysimon.gallery.testing.robots.GalleryComposeRule
-import com.crowleysimon.gallery.testing.robots.ScreenRobot
 
 /**
- * Common activity-screen mechanics. Hardware and consent operations stay on the
- * real [FlowTestBase] activity path; only semantic UI mechanics use the bound
- * Compose driver. Constructing a robot never installs another rule or starts an
- * activity.
+ * Common activity-screen mechanics backed directly by [FlowTestBase].
+ * Hardware keys, back dispatch, and delete consent stay on the real activity
+ * path; semantic checks use [FlowTestBase.composeRule]. Constructing a robot
+ * never installs another rule or starts an activity.
  */
 abstract class ActivityScreenRobot(
-    composeRule: GalleryComposeRule,
     protected val flow: FlowTestBase,
-) : ScreenRobot<GalleryAppRobot>(GalleryAppRobot(composeRule)) {
-    private val semanticsRule = composeRule
+) {
+    protected val composeRule get() = flow.composeRule
 
     protected fun press(keyCode: Int) = flow.key(keyCode)
 
@@ -37,23 +33,23 @@ abstract class ActivityScreenRobot(
 
     /** Preserve waitUntilAtLeastOneExists rather than tightening to exactly one. */
     protected fun awaitAtLeastOneText(text: String) {
-        semanticsRule.waitUntilAtLeastOneExists(hasText(text), timeoutMillis = 5_000)
+        composeRule.waitUntilAtLeastOneExists(hasText(text), timeoutMillis = 5_000)
     }
 
     /** Presence only: grid filenames are content descriptions, not visible text. */
     protected fun assertDescriptionPresent(description: String) {
-        semanticsRule.onNodeWithContentDescription(description).assertExists()
+        composeRule.onNodeWithContentDescription(description).assertExists()
     }
 
     protected fun awaitDeleteConsent() = flow.awaitDeleteConsentLaunched()
 
     /** Narrow predicate waits already present in the flow tests, with their timeout intact. */
     protected fun awaitCondition(condition: () -> Boolean) {
-        waitUntil(timeoutMillis = 5_000, condition = condition)
+        composeRule.waitUntil(timeoutMillis = 5_000, condition = condition)
     }
 
     fun recreate() {
-        driver.recreateActivity()
-        waitForIdle()
+        composeRule.activityRule.scenario.recreate()
+        composeRule.waitForIdle()
     }
 }
