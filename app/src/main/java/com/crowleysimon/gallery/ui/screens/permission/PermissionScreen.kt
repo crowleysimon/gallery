@@ -25,9 +25,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.crowleysimon.gallery.R
 import com.crowleysimon.gallery.data.AccessState
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.input.isInitialPress
 
 /**
@@ -102,36 +102,18 @@ fun PermissionScreen(
                 AccessState.Partial, AccessState.Full -> Unit
             }
         }
-        HintBar(
-            hints = when (state) {
-                AccessState.NotRequested -> listOf(
-                    Hint(
-                        key = "OK",
-                        label = stringResource(R.string.permission_grant),
-                        onClick = onRequest,
-                    ),
-                    Hint(
-                        key = "Call",
-                        label = stringResource(R.string.permission_grant),
-                        onClick = onRequest,
-                    ),
-                )
+        when (state) {
+            AccessState.NotRequested -> SoftkeyBar(
+                left = Softkey("Call", stringResource(R.string.permission_grant), onClick = onRequest),
+                center = Softkey("OK", stringResource(R.string.permission_grant), onClick = onRequest),
+            )
 
-                AccessState.Denied -> listOf(
-                    Hint(
-                        key = "OK",
-                        label = stringResource(R.string.permission_open_settings),
-                        onClick = onOpenSettings,
-                    ),
-                    Hint(
-                        key = "Call",
-                        label = stringResource(R.string.permission_open_settings),
-                        onClick = onOpenSettings,
-                    ),
-                )
+            AccessState.Denied -> SoftkeyBar(
+                left = Softkey("Call", stringResource(R.string.permission_open_settings), onClick = onOpenSettings),
+                center = Softkey("OK", stringResource(R.string.permission_open_settings), onClick = onOpenSettings),
+            )
 
-                AccessState.Partial, AccessState.Full -> emptyList()
-            },
-        )
+            AccessState.Partial, AccessState.Full -> SoftkeyBar()
+        }
     }
 }

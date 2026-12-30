@@ -1,6 +1,7 @@
 package com.crowleysimon.gallery
 
 import android.view.KeyEvent
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.crowleysimon.gallery.testing.FlowTestBase
@@ -48,7 +49,9 @@ class GalleryRoutesAndViewerFlowTest : FlowTestBase() {
         awaitText("Actions")
         composeRule.onNodeWithText("Details", substring = true).performClick()
         awaitText("Details")
-        awaitText("alpaca.jpg")
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("alpaca.jpg").fetchSemanticsNodes().size == 2
+        }
 
         pressBack()
         awaitText("alpaca.jpg")

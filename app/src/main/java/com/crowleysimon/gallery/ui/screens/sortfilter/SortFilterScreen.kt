@@ -23,9 +23,9 @@ import com.crowleysimon.gallery.domain.MediaFilter
 import com.crowleysimon.gallery.domain.SortOrder
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 
 data class SortFilterCallbacks(
     val onAdjustSort: (Int) -> Unit,
@@ -100,13 +100,11 @@ fun SortFilterScreen(
                 }
             },
         )
-        HintBar(
-            hints = listOf(
-                Hint(
-                    key = "◀▶",
-                    label = stringResource(R.string.hint_adjust),
-                    onClick = { adjust(selectedRow, 1) },
-                ),
+        SoftkeyBar(
+            center = Softkey(
+                key = "◀▶",
+                label = stringResource(R.string.hint_adjust),
+                onClick = { adjust(selectedRow, 1) },
             ),
         )
     }

@@ -1,6 +1,7 @@
 package com.crowleysimon.gallery
 
 import android.view.KeyEvent
+import androidx.compose.ui.test.onAllNodesWithText
 import com.crowleysimon.gallery.data.AccessChecker
 import com.crowleysimon.gallery.data.AccessState
 import com.crowleysimon.gallery.testing.FlowAccess
@@ -55,7 +56,9 @@ class SearchAndFavoritesEdgeFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_STAR)
         // Origin: Search (never renders "Dimensions").
         awaitText("Dimensions")
-        awaitText("eagle.jpg")
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("eagle.jpg").fetchSemanticsNodes().size == 2
+        }
 
         // Back from Details returns to Search (focus restored to field);
         // Back again closes Search back to Photos.
@@ -141,7 +144,7 @@ class GalleryEmptyLibraryFlowTest : FlowTestBase(seed = emptyList()) {
 
         // Open Settings from empty Actions and return to empty Photos.
         key(KeyEvent.KEYCODE_2)
-        awaitText(str(R.string.settings_grid_columns))
+        awaitText("1 ${str(R.string.settings_grid_columns)}")
         pressBack()
         awaitText(str(R.string.photos_empty))
 

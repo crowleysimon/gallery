@@ -712,9 +712,7 @@ class VideoModeScreenTest {
 
         composeRule.onNodeWithTag("video-transport").assertIsDisplayed()
         composeRule.onNodeWithText("0:00 / 1:05").assertIsDisplayed()
-        composeRule.onNodeWithTag("hint-OK/Call").assertExists()
-        composeRule.onNodeWithTag("hint-←→").assertExists()
-        composeRule.onNodeWithTag("hint-↑↓").assertExists()
+        composeRule.onNodeWithTag("hint-OK").assertExists()
         composeRule.onNodeWithTag("hint-*").assertExists()
         composeRule.onNodeWithTag("hint-Back").assertDoesNotExist()
         composeRule.onNodeWithTag("hint-#").assertExists()
@@ -728,15 +726,9 @@ class VideoModeScreenTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("0:05 / 1:05").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("hint-OK/Call").performClick()
+        composeRule.onNodeWithTag("hint-OK").performClick()
         assertEquals(1, toggleCalls)
         assertTrue(fakePlayer.state.value.isPlaying)
-
-        composeRule.onNodeWithTag("hint-←→").performClick()
-        assertEquals(listOf(10_000L), seeks)
-
-        composeRule.onNodeWithTag("hint-↑↓").performClick()
-        assertEquals(1, nextCalls)
 
         composeRule.runOnUiThread {
             composeRule.activity.onBackPressedDispatcher.onBackPressed()
@@ -763,7 +755,7 @@ class VideoModeScreenTest {
 
         composeRule.onNodeWithTag("video-transport").assertIsDisplayed()
         composeRule.onNodeWithTag("viewer-chrome").assertIsDisplayed()
-        composeRule.onNodeWithTag("hint-OK/Call").assertExists()
+        composeRule.onNodeWithTag("hint-OK").assertExists()
     }
 
     @Test

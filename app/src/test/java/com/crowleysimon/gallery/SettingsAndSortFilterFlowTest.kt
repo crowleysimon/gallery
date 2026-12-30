@@ -116,7 +116,7 @@ class SettingsAndSortFilterFlowTest : FlowTestBase() {
 
         openSettingsFromGrid()
         // Row 0 is Grid columns (default "3").
-        awaitText(str(R.string.settings_grid_columns))
+        awaitText("1 ${str(R.string.settings_grid_columns)}")
         awaitText("3")
 
         // Right toggles 3 -> 2 columns.
@@ -152,7 +152,7 @@ class SettingsAndSortFilterFlowTest : FlowTestBase() {
         awaitCount(8)
 
         openSettingsFromGrid()
-        awaitText(str(R.string.settings_access))
+        awaitText("6 ${str(R.string.settings_access)}")
         awaitText(str(R.string.access_full))
 
         // Row 1: Slideshow interval (5 s -> 10 s).
@@ -192,7 +192,7 @@ class SettingsAndSortFilterFlowTest : FlowTestBase() {
         awaitText("8 Settings")
         key(KeyEvent.KEYCODE_8)
         // Origin: Actions (never renders "Grid columns").
-        awaitText(str(R.string.settings_grid_columns))
+        awaitText("1 ${str(R.string.settings_grid_columns)}")
     }
 }
 
@@ -213,9 +213,9 @@ class PartialAccessSettingsFlowTest : FlowTestBase(FlowAccess.Partial) {
         awaitText("8 Settings")
         key(KeyEvent.KEYCODE_8)
 
-        awaitText(str(R.string.settings_grid_columns))
+        awaitText("1 ${str(R.string.settings_grid_columns)}")
         awaitText(str(R.string.access_partial))
-        awaitText(str(R.string.settings_select_more))
-        awaitText(str(R.string.settings_open_app_settings))
+        awaitText("7 ${str(R.string.settings_select_more)}")
+        awaitText("8 ${str(R.string.settings_open_app_settings)}")
     }
 }

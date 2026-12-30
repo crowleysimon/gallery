@@ -325,10 +325,10 @@ class PhotosScreenTest {
         val items = (0 until 9).map { galleryItem(it) }
         setScreen(flatState(items, partialAccess = true))
 
-        composeRule.onNodeWithTag("hint-▲").assertExists()
         composeRule.onNodeWithTag("hint-Call").assertExists()
         composeRule.onNodeWithTag("hint-*").assertExists()
         composeRule.onNodeWithTag("hint-#").assertExists()
+        composeRule.onNodeWithTag("hint-▲").assertDoesNotExist()
         composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
         composeRule.onNodeWithTag("hint-Back").assertDoesNotExist()
 

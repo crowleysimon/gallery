@@ -53,9 +53,10 @@ import com.crowleysimon.gallery.domain.MediaType
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
+import com.crowleysimon.family.ui.icons.FamilyIcons
 import com.crowleysimon.family.ui.input.isInitialPress
 import com.crowleysimon.family.ui.input.literalDigit
 import com.crowleysimon.family.ui.input.numberedSemantics
@@ -334,52 +335,43 @@ fun SearchScreen(
                             R.string.search_empty
                         },
                     ),
+                    icon = FamilyIcons.Search,
                     modifier = Modifier.align(Alignment.Center),
                 )
             }
         }
 
-        HintBar(
-            hints = if (fieldFocused) {
-                buildList {
-                    add(
-                        Hint(
-                            key = "▼",
-                            label = stringResource(R.string.hint_results),
-                            onClick = ::moveToResults,
-                        ),
+        if (fieldFocused) {
+            SoftkeyBar(
+                left = Softkey(
+                    key = "▼",
+                    label = stringResource(R.string.hint_results),
+                    onClick = ::moveToResults,
+                ),
+                right = if (textState.text.isNotEmpty()) {
+                    Softkey(
+                        key = "Back",
+                        label = stringResource(R.string.hint_erase),
+                        onClick = ::eraseLast,
                     )
-                    if (textState.text.isNotEmpty()) {
-                        add(
-                            Hint(
-                                key = "Back",
-                                label = stringResource(R.string.hint_erase),
-                                onClick = ::eraseLast,
-                            ),
-                        )
-                    }
-                }
-            } else {
-                buildList {
-                    state.results.getOrNull(selected)?.let { item ->
-                        add(
-                            Hint(
-                                key = "*",
-                                label = stringResource(R.string.actions_details),
-                                onClick = { callbacks.onDetails(item) },
-                            ),
-                        )
-                    }
-                    add(
-                        Hint(
-                            key = "Back",
-                            label = stringResource(R.string.hint_field),
-                            onClick = ::moveToField,
-                        ),
+                } else null,
+            )
+        } else {
+            SoftkeyBar(
+                center = state.results.getOrNull(selected)?.let { item ->
+                    Softkey(
+                        key = "*",
+                        label = stringResource(R.string.actions_details),
+                        onClick = { callbacks.onDetails(item) },
                     )
-                }
-            },
-        )
+                },
+                right = Softkey(
+                    key = "Back",
+                    label = stringResource(R.string.hint_field),
+                    onClick = ::moveToField,
+                ),
+            )
+        }
     }
 }
 

@@ -35,15 +35,13 @@ class ViewerInteractionFlowTest : FlowTestBase() {
     fun zoomInShowsPanAndFitHintsAndOkResetsToFit() {
         awaitCount(8)
         key(KeyEvent.KEYCODE_DPAD_CENTER)
-        // Origin: Photos grid (never renders "alpaca.jpg" or "Zoom" hint).
+        // Origin: Photos grid (never renders "alpaca.jpg" or "Slideshow" hint on the viewer).
         awaitText("alpaca.jpg")
-        awaitText(str(R.string.viewer_hint_zoom))
+        awaitText(str(R.string.viewer_hint_slideshow))
 
-        // Up on an unzoomed photo enters zoom mode.
+        // Up on an unzoomed photo enters zoom mode, replacing * More with OK Fit.
         key(KeyEvent.KEYCODE_DPAD_UP)
         awaitText(str(R.string.viewer_hint_fit))
-        awaitText(str(R.string.viewer_hint_pan))
-        awaitNoText(str(R.string.viewer_hint_zoom))
 
         // Panning stays on the same photo before reaching the edge.
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
@@ -52,7 +50,6 @@ class ViewerInteractionFlowTest : FlowTestBase() {
 
         // OK while zoomed resets to fit instead of toggling chrome.
         key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText(str(R.string.viewer_hint_zoom))
         awaitNoText(str(R.string.viewer_hint_fit))
         awaitText("alpaca.jpg")
     }
@@ -181,9 +178,8 @@ class ViewerInteractionFlowTest : FlowTestBase() {
 
         // Call on a video opens the viewer and starts playback immediately.
         key(KeyEvent.KEYCODE_CALL)
-        // Origin: Photos grid (never renders "flamingo.mp4" as text or "10 s" seek hint).
+        // Origin: Photos grid (never renders "flamingo.mp4" as text or Pause softkey).
         awaitText("flamingo.mp4")
-        awaitText(str(R.string.viewer_hint_seek))
         awaitText(str(R.string.viewer_hint_pause))
 
         val player = FlowTestLibrary.videoPlayers.latest
@@ -215,6 +211,6 @@ class ViewerInteractionFlowTest : FlowTestBase() {
 
         key(KeyEvent.KEYCODE_DPAD_LEFT)
         awaitText("flamingo.mp4")
-        awaitText(str(R.string.viewer_hint_seek))
+        composeRule.onNodeWithTag("video-transport").assertExists()
     }
 }

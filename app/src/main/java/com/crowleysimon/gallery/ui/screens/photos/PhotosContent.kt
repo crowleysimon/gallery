@@ -19,6 +19,7 @@ import com.crowleysimon.gallery.R
 import com.crowleysimon.gallery.ui.components.AppGrid
 import com.crowleysimon.gallery.ui.components.LoadingGrid
 import com.crowleysimon.family.ui.components.EmptyState
+import com.crowleysimon.family.ui.icons.FamilyIcons
 
 /**
  * The photos tab's content area: placeholders while the first page loads, a
@@ -70,6 +71,7 @@ fun PhotosContent(
 
         state.groups.isEmpty() -> EmptyState(
             title = stringResource(R.string.photos_empty),
+            icon = FamilyIcons.FileImage,
             modifier = modifier
                 .fillMaxSize()
                 .testTag("photos-empty")

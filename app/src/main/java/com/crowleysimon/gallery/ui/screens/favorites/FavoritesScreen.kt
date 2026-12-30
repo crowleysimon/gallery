@@ -32,8 +32,9 @@ import com.crowleysimon.gallery.domain.MediaItem
 import com.crowleysimon.gallery.domain.MediaType
 import com.crowleysimon.gallery.ui.components.AppGrid
 import com.crowleysimon.family.ui.components.EmptyState
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
+import com.crowleysimon.family.ui.icons.FamilyIcons
 import com.crowleysimon.gallery.ui.components.LoadingGrid
 import com.crowleysimon.gallery.ui.components.LocalRootEntryFocus
 import com.crowleysimon.gallery.ui.components.PartialAccessBanner
@@ -245,6 +246,7 @@ fun FavoritesScreen(
 
             state.groups.isEmpty() -> EmptyState(
                 title = stringResource(R.string.favorites_empty),
+                icon = FamilyIcons.StarOutline,
                 modifier = contentModifier
                     .testTag("favorites-empty")
                     .focusRequester(gridFocus)
@@ -277,75 +279,62 @@ fun FavoritesScreen(
             )
         }
 
-        HintBar(
-            hints = when (focusTarget) {
-                FavoritesFocus.Tabs -> listOf(
-                    Hint(
-                        key = "▼",
-                        label = stringResource(R.string.hint_grid),
-                        onClick = { gridFocus.requestFocus() },
-                    ),
-                )
+        when (focusTarget) {
+            FavoritesFocus.Tabs -> SoftkeyBar(
+                center = Softkey(
+                    key = "▼",
+                    label = stringResource(R.string.hint_grid),
+                    onClick = { gridFocus.requestFocus() },
+                ),
+            )
 
-                FavoritesFocus.Banner -> listOf(
-                    Hint(
-                        key = "▲",
-                        label = stringResource(R.string.hint_tabs),
-                        onClick = { stripFocus.requestFocus() },
-                    ),
-                )
+            FavoritesFocus.Banner -> SoftkeyBar(
+                center = Softkey(
+                    key = "▲",
+                    label = stringResource(R.string.hint_tabs),
+                    onClick = { stripFocus.requestFocus() },
+                ),
+            )
 
-                FavoritesFocus.Grid -> buildList {
-                    focusedItem?.let { item ->
-                        add(
-                            Hint(
-                                key = "Call",
-                                label = stringResource(
-                                    if (item.type == MediaType.VIDEO) {
-                                        R.string.hint_play
-                                    } else {
-                                        R.string.actions_slideshow
-                                    },
-                                ),
-                                onClick = { callbacks.onCall(item) },
+            FavoritesFocus.Grid -> {
+                val item = focusedItem
+                SoftkeyBar(
+                    left = item?.let {
+                        Softkey(
+                            key = "Call",
+                            label = stringResource(
+                                if (it.type == MediaType.VIDEO) {
+                                    R.string.hint_play
+                                } else {
+                                    R.string.actions_slideshow
+                                },
                             ),
+                            onClick = { callbacks.onCall(it) },
                         )
-                        add(
-                            Hint(
-                                key = "*",
-                                label = stringResource(R.string.hint_actions),
-                                onClick = { callbacks.onActions(item) },
-                            ),
+                    },
+                    center = when {
+                        item != null -> Softkey(
+                            key = "*",
+                            label = stringResource(R.string.hint_actions),
+                            onClick = { callbacks.onActions(item) },
                         )
-                    }
-                    if (focusedItem == null && !state.loading && state.groups.isEmpty()) {
-                        add(
-                            Hint(
-                                key = "*",
-                                label = stringResource(R.string.hint_actions),
-                                onClick = callbacks.onEmptyActions,
-                            ),
+                        !state.loading && state.groups.isEmpty() -> Softkey(
+                            key = "*",
+                            label = stringResource(R.string.hint_actions),
+                            onClick = callbacks.onEmptyActions,
                         )
-                    }
-                    if (focusedItem != null || !state.loading) {
-                        add(
-                            Hint(
-                                key = "#",
-                                label = stringResource(R.string.title_search),
-                                onClick = callbacks.onSearch,
-                            ),
+                        else -> null
+                    },
+                    right = if (item != null || !state.loading) {
+                        Softkey(
+                            key = "#",
+                            label = stringResource(R.string.title_search),
+                            onClick = callbacks.onSearch,
                         )
-                    }
-                    add(
-                        Hint(
-                            key = "▲",
-                            label = stringResource(R.string.hint_tabs),
-                            onClick = { stripFocus.requestFocus() },
-                        ),
-                    )
-                }
-            },
-        )
+                    } else null,
+                )
+            }
+        }
     }
 }
 

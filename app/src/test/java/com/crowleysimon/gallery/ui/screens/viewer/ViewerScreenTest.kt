@@ -324,25 +324,20 @@ class ViewerScreenTest {
     fun hintsFollowFitZoomedAndSlideshowStates() {
         setScreen()
 
-        composeRule.onNodeWithTag("hint-←→").assertExists()
-        composeRule.onNodeWithTag("hint-↑").assertExists()
-        composeRule.onNodeWithTag("hint-#").assertExists()
-        composeRule.onNodeWithText("Search").assertIsDisplayed()
         composeRule.onNodeWithTag("hint-Call").assertExists()
-        composeRule.onNodeWithTag("hint-Back").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-*").assertExists()
-        // OK toggles chrome at fit; the zoomed branch relabels it Fit.
-        composeRule.onNodeWithTag("hint-OK").assertExists()
-
-        composeRule.onNodeWithTag("hint-↑").performClick()
-        assertEquals(2f, state.zoom.scale, 0f)
-        composeRule.onNodeWithTag("hint-OK").assertExists()
-        composeRule.onNodeWithTag("hint-D-pad").assertExists()
         composeRule.onNodeWithTag("hint-*").assertExists()
         composeRule.onNodeWithTag("hint-#").assertExists()
         composeRule.onNodeWithText("Search").assertIsDisplayed()
-        composeRule.onNodeWithTag("hint-↑").assertDoesNotExist()
         composeRule.onNodeWithTag("hint-Back").assertDoesNotExist()
+        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
+
+        // Zoom in via the hardware Up key; the center softkey becomes OK Fit.
+        composeRule.onNodeWithTag("viewer-root").performKeyInput { pressKey(Key.DirectionUp) }
+        assertEquals(2f, state.zoom.scale, 0f)
+        composeRule.onNodeWithTag("hint-Call").assertExists()
+        composeRule.onNodeWithTag("hint-OK").assertExists()
+        composeRule.onNodeWithTag("hint-*").assertExists()
+        composeRule.onNodeWithTag("hint-#").assertDoesNotExist()
 
         composeRule.onNodeWithTag("hint-OK").performClick()
         assertEquals(ZoomRules.fit(), state.zoom)
@@ -352,8 +347,8 @@ class ViewerScreenTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("viewer-chrome").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-←→").assertExists()
         composeRule.onNodeWithTag("hint-Call").assertExists()
+        composeRule.onNodeWithTag("hint-←→").assertExists()
         composeRule.onNodeWithTag("hint-Back").assertExists()
         composeRule.onNodeWithTag("hint-*").assertDoesNotExist()
         composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
@@ -371,12 +366,10 @@ class ViewerScreenTest {
         // External fit image: Item and Slideshow hints are hidden; remaining hints stay.
         composeRule.onNodeWithTag("hint-←→").assertDoesNotExist()
         composeRule.onNodeWithTag("hint-Call").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-OK").assertExists()
-        composeRule.onNodeWithTag("hint-↑").assertExists()
-        composeRule.onNodeWithTag("hint-#").assertExists()
         composeRule.onNodeWithTag("hint-*").assertExists()
+        composeRule.onNodeWithTag("hint-#").assertExists()
 
-        // External zoomed image: Slideshow hint is hidden; remaining hints stay.
+        // External zoomed image: Slideshow hint is hidden; OK Fit and More stay.
         composeRule.runOnIdle {
             state = state.copy(zoom = ZoomRules.zoomIn(ZoomRules.fit()))
         }
@@ -384,42 +377,43 @@ class ViewerScreenTest {
         composeRule.onNodeWithTag("hint-Call").assertDoesNotExist()
         composeRule.onNodeWithTag("hint-←→").assertDoesNotExist()
         composeRule.onNodeWithTag("hint-OK").assertExists()
-        composeRule.onNodeWithTag("hint-D-pad").assertExists()
-        composeRule.onNodeWithTag("hint-#").assertExists()
         composeRule.onNodeWithTag("hint-*").assertExists()
 
-        // External video: Item (↑↓) hint is hidden, Seek (←→) and remaining hints stay.
+        // External video: OK Play/Pause, More, and Search stay in the 3-zone bar.
         composeRule.runOnIdle {
             state = state.copy(item = video, zoom = ZoomRules.fit())
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("hint-↑↓").assertDoesNotExist()
         composeRule.onNodeWithTag("hint-Call").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-OK/Call").assertExists()
-        composeRule.onNodeWithTag("hint-←→").assertExists()
+        composeRule.onNodeWithTag("hint-OK").assertExists()
         composeRule.onNodeWithTag("hint-#").assertExists()
         composeRule.onNodeWithTag("hint-*").assertExists()
 
-        // Non-external still shows Item and Slideshow hints across video, fit, and zoomed.
+        // Non-external keeps the 3-zone bar across video, fit, and zoomed.
         composeRule.runOnIdle {
             state = state.copy(isExternal = false)
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("hint-↑↓").assertExists()
-        composeRule.onNodeWithTag("hint-←→").assertExists()
+        composeRule.onNodeWithTag("hint-OK").assertExists()
+        composeRule.onNodeWithTag("hint-*").assertExists()
+        composeRule.onNodeWithTag("hint-#").assertExists()
 
         composeRule.runOnIdle {
             state = state.copy(item = items[0], zoom = ZoomRules.fit())
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("hint-←→").assertExists()
         composeRule.onNodeWithTag("hint-Call").assertExists()
+        composeRule.onNodeWithTag("hint-*").assertExists()
+        composeRule.onNodeWithTag("hint-#").assertExists()
 
         composeRule.runOnIdle {
             state = state.copy(zoom = ZoomRules.zoomIn(ZoomRules.fit()))
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("hint-Call").assertExists()
+        composeRule.onNodeWithTag("hint-OK").assertExists()
+        composeRule.onNodeWithTag("hint-*").assertExists()
     }
 
     @Test

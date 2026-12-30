@@ -39,7 +39,7 @@ fun PartialAccessBanner(
     onUp: () -> Unit,
     onDown: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(8.dp)
     Text(
         text = stringResource(R.string.root_partial_banner),
         style = MaterialTheme.typography.labelLarge,

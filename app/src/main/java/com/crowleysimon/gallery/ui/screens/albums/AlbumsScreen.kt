@@ -47,8 +47,9 @@ import com.crowleysimon.gallery.domain.Bucket
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
+import com.crowleysimon.family.ui.icons.FamilyIcons
 import com.crowleysimon.gallery.ui.components.LocalRootEntryFocus
 import com.crowleysimon.family.ui.components.MutedText
 import com.crowleysimon.gallery.ui.components.NumberedMenuDialog
@@ -292,6 +293,7 @@ fun AlbumsScreen(
 
             state.buckets.isEmpty() -> EmptyState(
                 title = stringResource(R.string.albums_empty),
+                icon = FamilyIcons.Folder,
                 modifier = contentModifier
                     .testTag("albums-empty")
                     .focusRequester(listFocus)
@@ -358,69 +360,53 @@ fun AlbumsScreen(
         }
 
         if (menuBucket == null) {
-            HintBar(
-                hints = when (focusTarget) {
-                    AlbumsFocus.Tabs -> listOf(
-                        Hint(
-                            key = "▼",
-                            label = stringResource(R.string.hint_grid),
-                            onClick = { listFocus.requestFocus() },
-                        ),
-                    )
+            when (focusTarget) {
+                AlbumsFocus.Tabs -> SoftkeyBar(
+                    center = Softkey(
+                        key = "▼",
+                        label = stringResource(R.string.hint_grid),
+                        onClick = { listFocus.requestFocus() },
+                    ),
+                )
 
-                    AlbumsFocus.Banner -> listOf(
-                        Hint(
-                            key = "▲",
-                            label = stringResource(R.string.hint_tabs),
-                            onClick = { stripFocus.requestFocus() },
-                        ),
-                    )
+                AlbumsFocus.Banner -> SoftkeyBar(
+                    center = Softkey(
+                        key = "▲",
+                        label = stringResource(R.string.hint_tabs),
+                        onClick = { stripFocus.requestFocus() },
+                    ),
+                )
 
-                    AlbumsFocus.List -> buildList {
-                        if (selectedBucket != null) {
-                            add(
-                                Hint(
-                                    key = "Call",
-                                    label = stringResource(R.string.hint_open),
-                                    onClick = { callbacks.onOpenAlbum(selectedBucket) },
-                                ),
-                            )
-                            add(
-                                Hint(
-                                    key = "*",
-                                    label = stringResource(R.string.hint_actions),
-                                    onClick = { menuBucket = selectedBucket },
-                                ),
-                            )
-                        }
-                        if (selectedBucket == null && !state.loading && state.buckets.isEmpty()) {
-                            add(
-                                Hint(
-                                    key = "*",
-                                    label = stringResource(R.string.hint_actions),
-                                    onClick = callbacks.onEmptyActions,
-                                ),
-                            )
-                        }
-                        if (selectedBucket != null || !state.loading) {
-                            add(
-                                Hint(
-                                    key = "#",
-                                    label = stringResource(R.string.title_search),
-                                    onClick = callbacks.onSearch,
-                                ),
-                            )
-                        }
-                        add(
-                            Hint(
-                                key = "▲",
-                                label = stringResource(R.string.hint_tabs),
-                                onClick = { stripFocus.requestFocus() },
-                            ),
+                AlbumsFocus.List -> SoftkeyBar(
+                    left = selectedBucket?.let {
+                        Softkey(
+                            key = "Call",
+                            label = stringResource(R.string.hint_open),
+                            onClick = { callbacks.onOpenAlbum(it) },
                         )
-                    }
-                },
-            )
+                    },
+                    center = when {
+                        selectedBucket != null -> Softkey(
+                            key = "*",
+                            label = stringResource(R.string.hint_actions),
+                            onClick = { menuBucket = selectedBucket },
+                        )
+                        !state.loading && state.buckets.isEmpty() -> Softkey(
+                            key = "*",
+                            label = stringResource(R.string.hint_actions),
+                            onClick = callbacks.onEmptyActions,
+                        )
+                        else -> null
+                    },
+                    right = if (selectedBucket != null || !state.loading) {
+                        Softkey(
+                            key = "#",
+                            label = stringResource(R.string.title_search),
+                            onClick = callbacks.onSearch,
+                        )
+                    } else null,
+                )
+            }
         }
     }
 

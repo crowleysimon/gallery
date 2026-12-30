@@ -31,8 +31,9 @@ import com.crowleysimon.gallery.domain.MediaItem
 import com.crowleysimon.gallery.domain.MediaType
 import com.crowleysimon.gallery.ui.components.AppGrid
 import com.crowleysimon.family.ui.components.EmptyState
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
+import com.crowleysimon.family.ui.icons.FamilyIcons
 import com.crowleysimon.gallery.ui.components.LoadingGrid
 import com.crowleysimon.family.ui.components.ScreenHeader
 import com.crowleysimon.family.ui.input.isInitialPress
@@ -156,6 +157,7 @@ fun AlbumContentsScreen(
 
             state.groups.isEmpty() -> EmptyState(
                 title = stringResource(R.string.album_empty),
+                icon = FamilyIcons.FileImage,
                 modifier = contentModifier
                     .testTag("album-empty")
                     .focusRequester(gridFocus)
@@ -188,40 +190,35 @@ fun AlbumContentsScreen(
             )
         }
 
-        HintBar(
-            hints = buildList {
-                focusedItem?.let { item ->
-                    add(
-                        Hint(
-                            key = "Call",
-                            label = stringResource(
-                                if (item.type == MediaType.VIDEO) {
-                                    R.string.hint_play
-                                } else {
-                                    R.string.actions_slideshow
-                                },
-                            ),
-                            onClick = { callbacks.onCall(item) },
-                        ),
-                    )
-                    add(
-                        Hint(
-                            key = "*",
-                            label = stringResource(R.string.hint_actions),
-                            onClick = { callbacks.onActions(item) },
-                        ),
-                    )
-                }
-                if (focusedItem != null || !state.loading) {
-                    add(
-                        Hint(
-                            key = "#",
-                            label = stringResource(R.string.title_search),
-                            onClick = callbacks.onSearch,
-                        ),
-                    )
-                }
+        val item = focusedItem
+        SoftkeyBar(
+            left = item?.let {
+                Softkey(
+                    key = "Call",
+                    label = stringResource(
+                        if (it.type == MediaType.VIDEO) {
+                            R.string.hint_play
+                        } else {
+                            R.string.actions_slideshow
+                        },
+                    ),
+                    onClick = { callbacks.onCall(it) },
+                )
             },
+            center = item?.let {
+                Softkey(
+                    key = "*",
+                    label = stringResource(R.string.hint_actions),
+                    onClick = { callbacks.onActions(it) },
+                )
+            },
+            right = if (item != null || !state.loading) {
+                Softkey(
+                    key = "#",
+                    label = stringResource(R.string.title_search),
+                    onClick = callbacks.onSearch,
+                )
+            } else null,
         )
     }
 }
