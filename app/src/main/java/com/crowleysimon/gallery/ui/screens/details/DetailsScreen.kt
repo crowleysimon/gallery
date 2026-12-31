@@ -35,9 +35,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.crowleysimon.gallery.R
 import com.crowleysimon.gallery.ui.components.MediaUnavailableBanner
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.MutedText
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import kotlinx.coroutines.launch
 
 @Composable
@@ -157,7 +157,7 @@ fun DetailsScreen(
                 }
             }
         }
-        HintBar(hints = emptyList())
+        SoftkeyBar()
     }
 }
 

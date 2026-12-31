@@ -37,10 +37,14 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import com.crowleysimon.gallery.domain.DateGroupLabel
 import com.crowleysimon.gallery.domain.GalleryGroup
 import com.crowleysimon.gallery.domain.GridMovement
@@ -136,6 +140,14 @@ fun AppGrid(
 
     val resources = LocalResources.current
     var hasFocus by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val gapPx = with(density) { 2.dp.roundToPx() }
+    val tilePx = galleryGridTilePx(
+        screenWidthPx = with(density) { LocalConfiguration.current.screenWidthDp.dp.roundToPx() },
+        columns = columns,
+        gapPx = gapPx,
+    )
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns.coerceAtLeast(1)),
@@ -245,8 +257,11 @@ fun AppGrid(
                             onActivate(entry.item)
                         },
                     ) {
+                        val request = remember(entry.item.uri, tilePx, context) {
+                            galleryGridTileImageRequest(context, entry.item.uri, tilePx)
+                        }
                         AsyncImage(
-                            model = entry.item.uri,
+                            model = request,
                             contentDescription = entry.item.name,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
@@ -263,6 +278,25 @@ fun AppGrid(
             }
         }
     }
+}
+
+/**
+ * A fixed decode size keeps the memory-cache entry identical across tab
+ * switches, so returning to a grid can paint its thumbnails immediately.
+ */
+internal fun galleryGridTileImageRequest(
+    context: android.content.Context,
+    uri: String,
+    tilePx: Int,
+): ImageRequest = ImageRequest.Builder(context)
+    .data(uri)
+    .size(tilePx)
+    .memoryCacheKey("gallery-grid:$uri:$tilePx")
+    .build()
+
+internal fun galleryGridTilePx(screenWidthPx: Int, columns: Int, gapPx: Int): Int {
+    val count = columns.coerceAtLeast(1)
+    return ((screenWidthPx - gapPx * (count - 1)) / count).coerceAtLeast(1)
 }
 
 private fun moveFocus(

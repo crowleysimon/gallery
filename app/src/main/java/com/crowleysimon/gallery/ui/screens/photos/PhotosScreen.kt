@@ -28,8 +28,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.crowleysimon.gallery.R
 import com.crowleysimon.gallery.domain.MediaItem
 import com.crowleysimon.gallery.domain.MediaType
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.gallery.ui.components.MediaUnavailableBanner
 import com.crowleysimon.gallery.ui.components.LocalRootEntryFocus
 import com.crowleysimon.gallery.ui.components.PartialAccessBanner
@@ -301,99 +301,80 @@ fun PhotosScreen(
                 modifier = Modifier.weight(1f),
             )
             if (selectionMenu == null) {
-                HintBar(
-                    hints = when (focusTarget) {
-                        PhotosFocus.Tabs -> listOf(
-                            Hint(
-                                key = "▼",
-                                label = stringResource(R.string.hint_grid),
-                                onClick = { gridFocus.requestFocus() },
+                when (focusTarget) {
+                    PhotosFocus.Tabs -> SoftkeyBar(
+                        center = Softkey(
+                            key = "▼",
+                            label = stringResource(R.string.hint_grid),
+                            onClick = { gridFocus.requestFocus() },
+                        ),
+                    )
+
+                    PhotosFocus.Banner -> SoftkeyBar(
+                        center = Softkey(
+                            key = "▲",
+                            label = stringResource(R.string.hint_tabs),
+                            onClick = { stripFocus.requestFocus() },
+                        ),
+                    )
+
+                    PhotosFocus.Grid -> if (state.selectionMode) {
+                        SoftkeyBar(
+                            left = Softkey(
+                                key = "Call",
+                                label = stringResource(R.string.hint_actions),
+                                onClick = { selectionMenu = SelectionMenuMode.ACTIONS },
+                            ),
+                            center = Softkey(
+                                key = "*",
+                                label = stringResource(R.string.hint_more),
+                                onClick = { selectionMenu = SelectionMenuMode.MORE },
+                            ),
+                            right = Softkey(
+                                key = "#",
+                                label = stringResource(R.string.title_search),
+                                onClick = callbacks.onSearch,
                             ),
                         )
-
-                        PhotosFocus.Banner -> listOf(
-                            Hint(
-                                key = "▲",
-                                label = stringResource(R.string.hint_tabs),
-                                onClick = { stripFocus.requestFocus() },
-                            ),
+                    } else {
+                        val item = focusedItem
+                        SoftkeyBar(
+                            left = item?.let {
+                                Softkey(
+                                    key = "Call",
+                                    label = stringResource(
+                                        if (it.type == MediaType.VIDEO) {
+                                            R.string.hint_play
+                                        } else {
+                                            R.string.actions_slideshow
+                                        },
+                                    ),
+                                    onClick = { callbacks.onCall(it) },
+                                )
+                            },
+                            center = when {
+                                item != null -> Softkey(
+                                    key = "*",
+                                    label = stringResource(R.string.hint_actions),
+                                    onClick = { callbacks.onActions(item) },
+                                )
+                                !state.loading && state.groups.isEmpty() -> Softkey(
+                                    key = "*",
+                                    label = stringResource(R.string.hint_actions),
+                                    onClick = callbacks.onEmptyActions,
+                                )
+                                else -> null
+                            },
+                            right = if (item != null || !state.loading) {
+                                Softkey(
+                                    key = "#",
+                                    label = stringResource(R.string.title_search),
+                                    onClick = callbacks.onSearch,
+                                )
+                            } else null,
                         )
-
-                        PhotosFocus.Grid -> buildList {
-                            if (state.selectionMode) {
-                                add(
-                                    Hint(
-                                        key = "Call",
-                                        label = stringResource(R.string.hint_actions),
-                                        onClick = { selectionMenu = SelectionMenuMode.ACTIONS },
-                                    ),
-                                )
-                                add(
-                                    Hint(
-                                        key = "*",
-                                        label = stringResource(R.string.hint_more),
-                                        onClick = { selectionMenu = SelectionMenuMode.MORE },
-                                    ),
-                                )
-                                add(
-                                    Hint(
-                                        key = "#",
-                                        label = stringResource(R.string.title_search),
-                                        onClick = callbacks.onSearch,
-                                    ),
-                                )
-                            } else {
-                                focusedItem?.let { item ->
-                                    add(
-                                        Hint(
-                                            key = "Call",
-                                            label = stringResource(
-                                                if (item.type == MediaType.VIDEO) {
-                                                    R.string.hint_play
-                                                } else {
-                                                    R.string.actions_slideshow
-                                                },
-                                            ),
-                                            onClick = { callbacks.onCall(item) },
-                                        ),
-                                    )
-                                    add(
-                                        Hint(
-                                            key = "*",
-                                            label = stringResource(R.string.hint_actions),
-                                            onClick = { callbacks.onActions(item) },
-                                        ),
-                                    )
-                                }
-                                if (focusedItem == null && !state.loading && state.groups.isEmpty()) {
-                                    add(
-                                        Hint(
-                                            key = "*",
-                                            label = stringResource(R.string.hint_actions),
-                                            onClick = callbacks.onEmptyActions,
-                                        ),
-                                    )
-                                }
-                                if (focusedItem != null || !state.loading) {
-                                    add(
-                                        Hint(
-                                            key = "#",
-                                            label = stringResource(R.string.title_search),
-                                            onClick = callbacks.onSearch,
-                                        ),
-                                    )
-                                }
-                                add(
-                                    Hint(
-                                        key = "▲",
-                                        label = stringResource(R.string.hint_tabs),
-                                        onClick = { stripFocus.requestFocus() },
-                                    ),
-                                )
-                            }
-                        }
-                    },
-                )
+                    }
+                }
             }
         }
 

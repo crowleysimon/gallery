@@ -22,8 +22,8 @@ import androidx.compose.ui.unit.dp
 import com.crowleysimon.gallery.R
 import com.crowleysimon.gallery.domain.Formatters
 import com.crowleysimon.gallery.domain.MediaItem
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import java.time.Clock
 
 /**
@@ -86,7 +86,7 @@ internal fun ViewerHintBar(
     isExternal: Boolean = false,
 ) {
     val more = if (showMore) {
-        Hint(
+        Softkey(
             key = "*",
             label = stringResource(R.string.hint_more),
             onClick = onMore,
@@ -94,8 +94,8 @@ internal fun ViewerHintBar(
     } else {
         null
     }
-    val slideshowHint = if (!isExternal) {
-        Hint(
+    val slideshowSoftkey = if (!isExternal) {
+        Softkey(
             key = "Call",
             label = stringResource(R.string.viewer_hint_slideshow),
             onClick = callbacks.toggleSlideshow,
@@ -103,104 +103,60 @@ internal fun ViewerHintBar(
     } else {
         null
     }
-    val hints = when {
-        video -> listOf(
-            Hint(
-                key = "OK/Call",
+    val searchSoftkey = Softkey(
+        key = "#",
+        label = stringResource(R.string.title_search),
+        onClick = callbacks.onSearch,
+    )
+    when {
+        video -> SoftkeyBar(
+            left = Softkey(
+                key = "OK",
                 label = stringResource(
                     if (videoPlaying) R.string.viewer_hint_pause else R.string.viewer_hint_play,
                 ),
                 onClick = callbacks.togglePlayPause,
             ),
-            Hint(
-                key = "←→",
-                label = stringResource(R.string.viewer_hint_seek),
-                onClick = { callbacks.seekBy(10_000) },
-            ),
-            if (!isExternal) {
-                Hint(
-                    key = "↑↓",
-                    label = stringResource(R.string.viewer_hint_item),
-                    onClick = callbacks.next,
-                )
-            } else {
-                null
-            },
-            Hint(
-                key = "#",
-                label = stringResource(R.string.title_search),
-                onClick = callbacks.onSearch,
-            ),
-            more,
+            center = more,
+            right = searchSoftkey,
+            modifier = modifier,
         )
 
-        slideshow -> listOf(
-            Hint(
-                key = "←→",
-                label = stringResource(R.string.viewer_hint_next),
-                onClick = callbacks.next,
-            ),
-            Hint(
+        slideshow -> SoftkeyBar(
+            left = Softkey(
                 key = "Call",
                 label = stringResource(R.string.viewer_hint_stop),
                 onClick = callbacks.toggleSlideshow,
             ),
-            Hint(
+            center = Softkey(
+                key = "←→",
+                label = stringResource(R.string.viewer_hint_next),
+                onClick = callbacks.next,
+            ),
+            right = Softkey(
                 key = "Back",
                 label = stringResource(R.string.viewer_hint_stop),
                 onClick = callbacks.onAnyKey,
             ),
+            modifier = modifier,
         )
 
-        zoomed -> listOf(
-            Hint(
+        zoomed -> SoftkeyBar(
+            left = slideshowSoftkey,
+            center = Softkey(
                 key = "OK",
                 label = stringResource(R.string.viewer_hint_fit),
                 onClick = callbacks.toggleZoom,
             ),
-            Hint(
-                key = "D-pad",
-                label = stringResource(R.string.viewer_hint_pan),
-                onClick = onPanTap,
-            ),
-            Hint(
-                key = "#",
-                label = stringResource(R.string.title_search),
-                onClick = callbacks.onSearch,
-            ),
-            slideshowHint,
-            more,
+            right = more ?: searchSoftkey,
+            modifier = modifier,
         )
 
-        else -> listOf(
-            if (!isExternal) {
-                Hint(
-                    key = "←→",
-                    label = stringResource(R.string.viewer_hint_item),
-                    onClick = callbacks.next,
-                )
-            } else {
-                null
-            },
-            Hint(
-                key = "OK",
-                label = stringResource(R.string.viewer_hint_chrome),
-                onClick = callbacks.toggleChrome,
-            ),
-            Hint(
-                key = "↑",
-                label = stringResource(R.string.viewer_hint_zoom),
-                onClick = callbacks.toggleZoom,
-            ),
-            Hint(
-                key = "#",
-                label = stringResource(R.string.title_search),
-                onClick = callbacks.onSearch,
-            ),
-            slideshowHint,
-            more,
+        else -> SoftkeyBar(
+            left = slideshowSoftkey,
+            center = more,
+            right = searchSoftkey,
+            modifier = modifier,
         )
     }
-
-    HintBar(hints = hints.filterNotNull(), modifier = modifier)
 }

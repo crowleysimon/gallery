@@ -126,7 +126,7 @@ class SettingsAndSortFilterFlowTest : FlowTestBase() {
 
         openSettingsFromGrid()
         // Row 0 is Grid columns (default "3").
-        settingsScreen.awaitLabel(str(R.string.settings_grid_columns))
+        settingsScreen.awaitLabel("1 ${str(R.string.settings_grid_columns)}")
         settingsScreen.awaitValue("3")
 
         // Right toggles 3 -> 2 columns.
@@ -161,7 +161,7 @@ class SettingsAndSortFilterFlowTest : FlowTestBase() {
         grid.awaitItems(8)
 
         openSettingsFromGrid()
-        settingsScreen.awaitLabel(str(R.string.settings_access))
+        settingsScreen.awaitLabel("6 ${str(R.string.settings_access)}")
         settingsScreen.awaitValue(str(R.string.access_full))
 
         // Row 1: Slideshow interval (5 s -> 10 s).
@@ -201,7 +201,7 @@ class SettingsAndSortFilterFlowTest : FlowTestBase() {
         actions.awaitOption("8 Settings")
         actions.openSettings()
         // Origin: Actions (never renders "Grid columns").
-        settingsScreen.awaitLabel(str(R.string.settings_grid_columns))
+        settingsScreen.awaitLabel("1 ${str(R.string.settings_grid_columns)}")
     }
 }
 
@@ -226,9 +226,9 @@ class PartialAccessSettingsFlowTest : FlowTestBase(FlowAccess.Partial) {
         actions.awaitOption("8 Settings")
         actions.openSettings()
 
-        settingsScreen.awaitLabel(str(R.string.settings_grid_columns))
+        settingsScreen.awaitLabel("1 ${str(R.string.settings_grid_columns)}")
         settingsScreen.awaitValue(str(R.string.access_partial))
-        settingsScreen.awaitLabel(str(R.string.settings_select_more))
-        settingsScreen.awaitLabel(str(R.string.settings_open_app_settings))
+        settingsScreen.awaitLabel("7 ${str(R.string.settings_select_more)}")
+        settingsScreen.awaitLabel("8 ${str(R.string.settings_open_app_settings)}")
     }
 }

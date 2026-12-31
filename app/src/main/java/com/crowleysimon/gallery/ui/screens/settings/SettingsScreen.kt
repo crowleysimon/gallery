@@ -26,9 +26,11 @@ import com.crowleysimon.gallery.data.AccessState
 import com.crowleysimon.gallery.domain.HintBarStyle
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
+import com.crowleysimon.family.ui.input.numberedSemantics
+import com.crowleysimon.family.ui.input.shortcutNumberFor
 import com.crowleysimon.gallery.ui.screens.sortfilter.label
 
 data class SettingsCallbacks(
@@ -208,23 +210,30 @@ fun SettingsScreen(
                 adjust(direction)
                 selectedEntry is SettingsEntry.Choice
             },
+            numberedItems = entries.size.coerceAtMost(9),
             modifier = Modifier
                 .weight(1f)
                 .testTag("settings-list"),
             row = { entry, focused ->
+                val index = entries.indexOf(entry)
+                val label = when (entry) {
+                    is SettingsEntry.Choice -> entry.label
+                    is SettingsEntry.Action -> entry.label
+                    is SettingsEntry.Info -> entry.label
+                }
                 FocusableRow(
                     focused = focused,
+                    shortcutNumber = shortcutNumberFor(index),
+                    hideShortcutSemantics = true,
                     onClick = { run(entry) },
                 ) {
                     Row(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = when (entry) {
-                                is SettingsEntry.Choice -> entry.label
-                                is SettingsEntry.Action -> entry.label
-                                is SettingsEntry.Info -> entry.label
-                            },
+                            text = label,
                             style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .numberedSemantics(index, label),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -246,18 +255,14 @@ fun SettingsScreen(
                 }
             },
         )
-        HintBar(
-            hints = if (selectedEntry is SettingsEntry.Choice) {
-                listOf(
-                    Hint(
-                        key = "◀▶",
-                        label = stringResource(R.string.hint_adjust),
-                        onClick = { adjust(1) },
-                    ),
+        SoftkeyBar(
+            center = if (selectedEntry is SettingsEntry.Choice) {
+                Softkey(
+                    key = "◀▶",
+                    label = stringResource(R.string.hint_adjust),
+                    onClick = { adjust(1) },
                 )
-            } else {
-                emptyList()
-            },
+            } else null,
         )
     }
 }

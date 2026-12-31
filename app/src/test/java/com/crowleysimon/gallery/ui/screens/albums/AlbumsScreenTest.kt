@@ -218,8 +218,8 @@ class AlbumsScreenTest {
 
         composeRule.onNodeWithTag("hint-Call").assertExists()
         composeRule.onNodeWithTag("hint-*").assertExists()
-        composeRule.onNodeWithTag("hint-▲").assertExists()
         composeRule.onNodeWithTag("hint-#").assertExists()
+        composeRule.onNodeWithTag("hint-▲").assertDoesNotExist()
         composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
         composeRule.onNodeWithTag("hint-Back").assertDoesNotExist()
 
