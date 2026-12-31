@@ -13,93 +13,95 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.debounce
 
-/**
- * Merges the per-type MediaStore windows into one global window.
- *
- * Each type is read with the same ordering contract as
- * [MediaOrder.comparator], so fetching `offset + limit` rows from every type and
- * sorting them client-side yields the global first page without skips or
- * duplicates.
- */
+/** Merges independent per-type keysets; every page fetches at most `limit * number of types` rows. */
 @Singleton
 @OptIn(FlowPreview::class)
 class DefaultMediaRepository @Inject constructor(
     private val source: MediaStoreSource,
 ) : MediaRepository {
-
-    override fun count(query: LibraryQuery): Int =
-        types(query.filter).sumOf { source.count(it, query) }
-
-    override fun page(query: LibraryQuery, offset: Int, limit: Int): List<MediaItem> {
-        if (limit <= 0) return emptyList()
-        val safeOffset = offset.coerceAtLeast(0)
-        val fetch = (safeOffset.toLong() + limit)
-            .coerceAtMost(Int.MAX_VALUE.toLong())
-            .toInt()
-        return types(query.filter)
-            .flatMap { source.page(it, query, 0, fetch) }
-            .sortedWith(MediaOrder.comparator(query.sort))
-            .drop(safeOffset)
-            .take(limit)
-    }
-
-    override fun item(uri: String): MediaItem? = source.item(uri)
-
-    override fun items(uris: List<String>): List<MediaItem> = uris.mapNotNull(source::item)
-
-    override fun search(text: String, filter: MediaFilter, limit: Int): List<MediaItem> {
-        if (limit <= 0 || text.isBlank()) return emptyList()
-        return types(filter)
-            .flatMap { source.search(it, text, limit) }
-            .sortedWith(MediaOrder.comparator(SortOrder.NEWEST))
-            .take(limit)
-    }
-
-    override fun buckets(filter: MediaFilter): List<Bucket> =
-        mergeBuckets(types(filter).flatMap(source::buckets))
-
     override val changes: Flow<Unit> = source.changes.debounce(CHANGE_DEBOUNCE_MILLIS)
 
-    private fun types(filter: MediaFilter): List<MediaType> = when (filter) {
-        MediaFilter.ALL -> listOf(MediaType.IMAGE, MediaType.VIDEO)
-        MediaFilter.IMAGES -> listOf(MediaType.IMAGE)
-        MediaFilter.VIDEOS -> listOf(MediaType.VIDEO)
-    }
-
-    /**
-     * Same bucket id across collections becomes one album: counts add, the
-     * newer side supplies the name and cover, and the latest timestamp is the
-     * maximum. Newest activity first, then name/id for a stable list.
-     */
-    private fun mergeBuckets(buckets: List<Bucket>): List<Bucket> {
-        val merged = LinkedHashMap<String, Bucket>()
-        for (bucket in buckets) {
-            val previous = merged[bucket.id]
-            merged[bucket.id] = if (previous == null) {
-                bucket
-            } else {
-                val newer = if (bucket.latestAtEpochSec > previous.latestAtEpochSec) {
-                    bucket
-                } else {
-                    previous
-                }
-                Bucket(
-                    id = bucket.id,
-                    name = newer.name.ifBlank { previous.name },
-                    count = previous.count + bucket.count,
-                    coverUri = newer.coverUri ?: previous.coverUri ?: bucket.coverUri,
-                    latestAtEpochSec = maxOf(previous.latestAtEpochSec, bucket.latestAtEpochSec),
-                )
+    override fun countResult(query: LibraryQuery): MediaResult<Int> {
+        var total = 0
+        for (type in query.filter.types()) {
+            when (val result = source.count(type, query.copy(filter = query.filter.forType(type)))) {
+                is MediaResult.Found -> total += result.value
+                else -> return result
             }
         }
-        return merged.values.sortedWith(
-            compareByDescending<Bucket> { it.latestAtEpochSec }
-                .thenBy { it.name.lowercase() }
-                .thenBy { it.id },
+        return MediaResult.Found(total)
+    }
+
+    override fun pageAfter(query: LibraryQuery, after: MediaItem?, limit: Int): MediaResult<List<MediaItem>> {
+        if (limit <= 0) return MediaResult.Found(emptyList())
+        val candidates = mutableListOf<MediaItem>()
+        for (type in query.filter.types()) {
+            when (val result = source.pageAfter(type, query.copy(filter = query.filter.forType(type)), after, limit)) {
+                is MediaResult.Found -> candidates += result.value
+                else -> return result
+            }
+        }
+        return MediaResult.Found(
+            candidates.distinctBy(MediaItem::uri)
+                .sortedWith(MediaOrder.comparator(query.sort))
+                .take(limit),
         )
     }
 
-    private companion object {
-        const val CHANGE_DEBOUNCE_MILLIS = 200L
+    override fun searchResult(text: String, filter: MediaFilter, limit: Int): MediaResult<List<MediaItem>> {
+        val needle = text.trim()
+        if (needle.isBlank() || limit <= 0) return MediaResult.Found(emptyList())
+        val matches = mutableListOf<MediaItem>()
+        for (type in filter.types()) {
+            when (val result = source.search(type, needle, limit)) {
+                is MediaResult.Found -> matches += result.value
+                else -> return result
+            }
+        }
+        return MediaResult.Found(matches.sortedWith(MediaOrder.comparator(SortOrder.NEWEST)).take(limit))
     }
+
+    override fun bucketsResult(filter: MediaFilter): MediaResult<List<Bucket>> {
+        val all = mutableListOf<Bucket>()
+        for (type in filter.types()) {
+            when (val result = source.buckets(type)) {
+                is MediaResult.Found -> all += result.value
+                else -> return result
+            }
+        }
+        return MediaResult.Found(
+            all.groupBy(Bucket::id).map { (_, duplicates) ->
+                duplicates.reduce { older, newer ->
+                    val preferred = if (newer.latestAtEpochSec > older.latestAtEpochSec) newer else older
+                    Bucket(
+                        id = older.id,
+                        name = preferred.name.ifBlank { older.name },
+                        count = older.count + newer.count,
+                        coverUri = preferred.coverUri ?: older.coverUri ?: newer.coverUri,
+                        latestAtEpochSec = maxOf(older.latestAtEpochSec, newer.latestAtEpochSec),
+                    )
+                }
+            }.sortedWith(
+                compareByDescending<Bucket> { it.latestAtEpochSec }
+                    .thenBy { it.name.lowercase() }
+                    .thenBy { it.id },
+            ),
+        )
+    }
+
+    override fun itemResult(uri: String): MediaResult<MediaItem> = source.item(uri)
+    override fun itemsResult(uris: Collection<String>): MediaResult<MediaItems> = source.items(uris)
 }
+
+private fun MediaFilter.types(): List<MediaType> = when (this) {
+    MediaFilter.ALL -> MediaType.entries
+    MediaFilter.IMAGES -> listOf(MediaType.IMAGE)
+    MediaFilter.VIDEOS -> listOf(MediaType.VIDEO)
+}
+
+private fun MediaFilter.forType(type: MediaType): MediaFilter = when (type) {
+    MediaType.IMAGE -> MediaFilter.IMAGES
+    MediaType.VIDEO -> MediaFilter.VIDEOS
+}
+
+private const val CHANGE_DEBOUNCE_MILLIS = 200L

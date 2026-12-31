@@ -36,6 +36,7 @@ import com.crowleysimon.family.ui.components.Softkey
 import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.icons.FamilyIcons
 import com.crowleysimon.gallery.ui.components.LoadingGrid
+import com.crowleysimon.gallery.ui.components.MediaUnavailableBanner
 import com.crowleysimon.gallery.ui.components.LocalRootEntryFocus
 import com.crowleysimon.gallery.ui.components.PartialAccessBanner
 import com.crowleysimon.gallery.ui.components.RootEntryFocus
@@ -54,6 +55,7 @@ data class FavoritesCallbacks(
     val onSelectMore: () -> Unit,
     val onExit: () -> Unit,
     val onActions: (MediaItem) -> Unit,
+    val onLoadMore: () -> Unit = {},
     val onSearch: () -> Unit = {},
     val onEmptyActions: () -> Unit = {},
 )
@@ -70,6 +72,7 @@ fun FavoritesScreen(
     state: FavoritesUiState,
     callbacks: FavoritesCallbacks,
     modifier: Modifier = Modifier,
+    onRetry: () -> Unit = {},
     controller: AppController? = null,
 ) {
     val tabs = listOf(
@@ -221,6 +224,7 @@ fun FavoritesScreen(
             )
         }
 
+        MediaUnavailableBanner(visible = state.unavailable, onRetry = onRetry)
         val contentModifier = Modifier
             .weight(1f)
             .fillMaxSize()
@@ -269,6 +273,7 @@ fun FavoritesScreen(
                 onActivate = callbacks.onActivate,
                 onCall = callbacks.onCall,
                 onMore = { focusedItem?.let(callbacks.onActions) },
+                onLoadMore = callbacks.onLoadMore,
                 favoriteUris = state.favoriteUris,
                 testTag = "favorites-grid",
                 onUp = {
@@ -369,7 +374,9 @@ fun FavoritesRoute(
             onActions = onActions,
             onSearch = onSearch,
             onEmptyActions = onEmptyActions,
+            onLoadMore = viewModel::loadMore,
         ),
         controller = controller,
+        onRetry = viewModel::refresh,
     )
 }

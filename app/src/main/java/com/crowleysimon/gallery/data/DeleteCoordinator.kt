@@ -23,8 +23,8 @@ sealed interface DeleteResult {
 /**
  * Single-flight bridge between the view models and the system delete-consent
  * dialog. A second request while consent is pending fails honestly rather than
- * losing the first request's URIs; only the activity's consent callback can
- * complete the pending request.
+ * losing the first request's URIs; [onConsentResult] and [onLaunchFailure]
+ * each complete the pending request with their distinct outcomes.
  */
 @Singleton
 class DeleteCoordinator @Inject constructor(
@@ -71,6 +71,14 @@ class DeleteCoordinator @Inject constructor(
         emitResult(
             if (approved) DeleteResult.Deleted(uris) else DeleteResult.Denied(uris),
         )
+    }
+
+    /** A sender/provider launch failure is not a choice made by the user. */
+    @Synchronized
+    fun onLaunchFailure() {
+        val uris = pending ?: return
+        pending = null
+        emitResult(DeleteResult.Failed(uris))
     }
 
     private fun emitResult(result: DeleteResult) {

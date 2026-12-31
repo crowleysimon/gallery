@@ -8,6 +8,7 @@ import com.crowleysimon.gallery.data.FavoritesRepository
 import com.crowleysimon.gallery.data.DeleteCoordinator
 import com.crowleysimon.gallery.data.MediaRepository
 import com.crowleysimon.gallery.data.MessageStore
+import com.crowleysimon.gallery.data.MediaResult
 import com.crowleysimon.gallery.data.SettingsStore
 import com.crowleysimon.gallery.data.ViewerSource
 import com.crowleysimon.gallery.domain.LibraryQuery
@@ -16,6 +17,7 @@ import com.crowleysimon.gallery.domain.MediaItem
 import com.crowleysimon.gallery.domain.MediaType
 import com.crowleysimon.gallery.domain.SortOrder
 import com.crowleysimon.gallery.domain.ZoomRules
+import com.crowleysimon.gallery.testing.*
 import com.crowleysimon.gallery.testing.FakeFavoriteDao
 import com.crowleysimon.gallery.testing.FakeMediaDeleter
 import com.crowleysimon.gallery.testing.FakeMediaRepository
@@ -92,11 +94,12 @@ class ViewerViewModelTest {
     ) {
         val deadline = System.currentTimeMillis() + 5_000
         while (System.currentTimeMillis() < deadline) {
-            advanceUntilIdle()
+            // Polling for readiness must not fire the slideshow's periodic ticker.
+            runCurrent()
             if (predicate()) return
             Thread.sleep(5)
         }
-        advanceUntilIdle()
+        runCurrent()
         assertTrue(message, predicate())
     }
 
@@ -117,6 +120,31 @@ class ViewerViewModelTest {
             Thread.sleep(5)
         }
         assertTrue(message, predicate())
+    }
+
+    @Test
+    fun restoredItemsBeyondTheOldLimitSupportPaginationAndMutation() = runTest(main.testDispatcher) {
+        for (position in listOf(9_999, 10_000, 10_001)) {
+            val repository = newRepository(count = 10_003)
+            val target = repository.page(LibraryQuery(), position, 1).single()
+            val viewModel = newViewModel(repository)
+            viewModel.start(ViewerSource.photos(), target.uri)
+            awaitUntil { !viewModel.state.value.loading }
+            assertEquals("position $position", position, viewModel.state.value.index)
+            assertEquals(target.uri, viewModel.state.value.item?.uri)
+            viewModel.next()
+            awaitUntil { viewModel.state.value.index == position + 1 }
+            assertEquals(position + 1, viewModel.state.value.index)
+            viewModel.previous()
+            assertEquals(position, viewModel.state.value.index)
+
+            repository.add(galleryItem(index = 20_000, name = "$position-mutated.jpg"))
+            viewModel.start(ViewerSource.photos(), target.uri)
+            awaitUntil { !viewModel.state.value.loading }
+            assertEquals(target.uri, viewModel.state.value.item?.uri)
+            assertFalse(viewModel.state.value.unavailable)
+            viewModel.dispose()
+        }
     }
 
     @Test
@@ -272,7 +300,7 @@ class ViewerViewModelTest {
     }
 
     @Test
-    fun favoritesKeepAddedAtOrderAndDoNotPage() = runTest(main.testDispatcher) {
+    fun favoritesKeepAddedAtOrderAndLoadBoundedPages() = runTest(main.testDispatcher) {
         val repository = newRepository(count = 10)
         val item1 = repository.page(LibraryQuery(), 1, 1).single()
         val item5 = repository.page(LibraryQuery(), 5, 1).single()
@@ -608,7 +636,7 @@ class ViewerViewModelTest {
     }
 
     @Test
-    fun startSlideshowIsIgnoredForAVideo() = runTest(main.testDispatcher) {
+fun startSlideshowIsIgnoredForAVideo() = runTest(main.testDispatcher) {
         val video = galleryItem(0, name = "Clip.mp4", type = MediaType.VIDEO)
         val repository = FakeMediaRepository(listOf(video))
         val viewModel = newViewModel(repository)
@@ -620,6 +648,272 @@ class ViewerViewModelTest {
         assertFalse(viewModel.state.value.slideshow)
         assertTrue(viewModel.state.value.chromeVisible)
     }
+
+    @Test
+    fun favoritesPagingAdvancesByInputsWhenRowsAreMissing() = runTest(main.testDispatcher) {
+        val items = (0 until 201).map { galleryItem(it) }
+        val repository = FakeMediaRepository(items)
+        val entities = buildList {
+            add(FavoriteEntity("content://media/external/images/media/9999", 100))
+            addAll(items.map { FavoriteEntity(it.uri, 99) })
+        }
+        val viewModel = newViewModel(
+            repository,
+            favorites = FavoritesRepository(FakeFavoriteDao(entities), clock),
+        )
+        viewModel.start(ViewerSource.favorites(), items[199].uri)
+        awaitUntil { viewModel.state.value.item?.uri == items[199].uri }
+        assertEquals(199, viewModel.state.value.index)
+
+        viewModel.next()
+        awaitUntil { viewModel.state.value.item?.uri == items[200].uri }
+        assertEquals(200, viewModel.state.value.index)
+        assertEquals(listOf(200, 2), repository.batchRequests.map { it.size })
+        viewModel.dispose()
+    }
+
+    @Test
+    fun favoritesAtLoadedBoundaryActuallyFetchNextBatch() = runTest(main.testDispatcher) {
+        val items = (0 until 225).map { galleryItem(it) }
+        val repository = FakeMediaRepository(items)
+        val viewModel = newViewModel(
+            repository,
+            favorites = FavoritesRepository(
+                FakeFavoriteDao(items.map { FavoriteEntity(it.uri, 1_000L - it.id) }), clock,
+            ),
+        )
+        viewModel.start(ViewerSource.favorites(), items[199].uri)
+        awaitUntil { viewModel.state.value.item?.uri == items[199].uri }
+        assertEquals(225, viewModel.state.value.count)
+
+        viewModel.next()
+        awaitUntil { viewModel.state.value.item?.uri == items[200].uri }
+
+        assertEquals(200, viewModel.state.value.index)
+        assertEquals(225, viewModel.state.value.count)
+        assertEquals(2, repository.batchRequests.size)
+        assertEquals(25, repository.batchRequests.last().size)
+        assertEquals(items.drop(200).map { it.uri }, repository.batchRequests.last())
+    }
+
+    @Test
+    fun favoriteEmissionsDoNotMoveTheNextPageInputSnapshot() = runTest(main.testDispatcher) {
+        val items = (0 until 225).map { galleryItem(it) }
+        val repository = FakeMediaRepository(items)
+        val dao = FakeFavoriteDao(items.map { FavoriteEntity(it.uri, 1_000L - it.id) })
+        val favorites = FavoritesRepository(dao, clock)
+        val viewModel = newViewModel(repository, favorites = favorites)
+        viewModel.start(ViewerSource.favorites(), items[199].uri)
+        awaitUntil { viewModel.state.value.item?.uri == items[199].uri }
+
+        favorites.toggle(items[199].uri)
+        awaitUntil { !viewModel.state.value.isFavorite }
+        viewModel.next()
+        awaitUntil { viewModel.state.value.item?.uri == items[200].uri }
+
+        assertEquals(items[200].uri, viewModel.state.value.item?.uri)
+        assertEquals(200, viewModel.state.value.index)
+        // Unfavoriting does not remove the media row. The generation's raw
+        // input snapshot still resolves all 225 items without re-reading Room.
+        assertEquals(225, viewModel.state.value.count)
+        assertEquals(items.drop(200).map { it.uri }, repository.batchRequests.last())
+    }
+
+    @Test
+    fun favoriteEmissionsDoNotMoveTheDeletionPageInputSnapshot() = runTest(main.testDispatcher) {
+        val items = (0 until 225).map { galleryItem(it) }
+        val repository = FakeMediaRepository(items)
+        val dao = FakeFavoriteDao(items.map { FavoriteEntity(it.uri, 1_000L - it.id) })
+        val favorites = FavoritesRepository(dao, clock)
+        val viewModel = newViewModel(repository, favorites = favorites)
+        viewModel.start(ViewerSource.favorites(), items[199].uri)
+        awaitUntil { viewModel.state.value.item?.uri == items[199].uri }
+
+        favorites.toggle(items[199].uri)
+        awaitUntil { !viewModel.state.value.isFavorite }
+        viewModel.submitDeleteResult(listOf(items[199].uri))
+        awaitUntil { viewModel.state.value.item?.uri == items[200].uri }
+
+        assertEquals(items[200].uri, viewModel.state.value.item?.uri)
+        assertEquals(199, viewModel.state.value.index)
+        assertEquals(224, viewModel.state.value.count)
+        assertEquals(items.drop(200).map { it.uri }, repository.batchRequests.last())
+    }
+
+    @Test
+    fun favoritesSlideshowCrossesLoadedBoundaryFetchesAndKeepsRunning() = runTest(main.testDispatcher) {
+        val items = (0 until 225).map { galleryItem(it) }
+        val repository = FakeMediaRepository(items)
+        val settings = newSettings().apply { setSlideshowSeconds(1) }
+        val viewModel = newViewModel(
+            repository,
+            settings = settings,
+            favorites = FavoritesRepository(
+                FakeFavoriteDao(items.map { FavoriteEntity(it.uri, 1_000L - it.id) }), clock,
+            ),
+        )
+        viewModel.start(ViewerSource.favorites(), items[199].uri)
+        awaitUntil { viewModel.state.value.item?.uri == items[199].uri }
+        viewModel.toggleSlideshow()
+
+        advanceTicksUntil("slideshow was stranded at the loaded Favorites boundary") {
+            viewModel.state.value.index == 200
+        }
+
+        assertEquals(items[200].uri, viewModel.state.value.item?.uri)
+        assertTrue(viewModel.state.value.slideshow)
+        assertEquals(25, repository.batchRequests.last().size)
+        viewModel.stopSlideshow()
+    }
+
+    @Test
+    fun deletingLastLoadedFavoritePagesInsteadOfRetainingItsAnchor() = runTest(main.testDispatcher) {
+        val items = (0 until 225).map { galleryItem(it) }
+        val repository = FakeMediaRepository(items)
+        val viewModel = newViewModel(
+            repository,
+            favorites = FavoritesRepository(
+                FakeFavoriteDao(items.map { FavoriteEntity(it.uri, 1_000L - it.id) }), clock,
+            ),
+        )
+        viewModel.start(ViewerSource.favorites(), items[199].uri)
+        awaitUntil { viewModel.state.value.item?.uri == items[199].uri }
+
+        viewModel.submitDeleteResult(listOf(items[199].uri))
+        awaitUntil { viewModel.state.value.item?.uri == items[200].uri }
+
+        assertEquals(199, viewModel.state.value.index)
+        assertEquals(224, viewModel.state.value.count)
+        assertFalse(viewModel.state.value.loading)
+        assertEquals(25, repository.batchRequests.last().size)
+    }
+
+    @Test
+    fun favoriteBatchFailureRetainsAnchorAndDoesNotTurnEmpty() = runTest(main.testDispatcher) {
+        val items = (0 until 225).map { galleryItem(it) }
+        val repository = FakeMediaRepository(items)
+        repository.unavailableUris = items.drop(200).mapTo(mutableSetOf()) { it.uri }
+        val viewModel = newViewModel(
+            repository,
+            favorites = FavoritesRepository(
+                FakeFavoriteDao(items.map { FavoriteEntity(it.uri, 1_000L - it.id) }), clock,
+            ),
+        )
+        viewModel.start(ViewerSource.favorites(), items[199].uri)
+        awaitUntil { viewModel.state.value.item?.uri == items[199].uri }
+        val previous = viewModel.state.value.item
+
+        viewModel.next()
+        awaitUntil { viewModel.state.value.unavailable }
+
+        assertEquals(previous, viewModel.state.value.item)
+        assertEquals(199, viewModel.state.value.index)
+        assertEquals(225, viewModel.state.value.count)
+        assertFalse(viewModel.state.value.loading)
+        repository.unavailableUris = emptySet()
+        viewModel.retry()
+        awaitUntil { viewModel.state.value.item?.uri == items[199].uri }
+        viewModel.next()
+        awaitUntil { viewModel.state.value.item?.uri == items[200].uri }
+    }
+
+    private fun danglingFavorites() = FavoritesRepository(
+        FakeFavoriteDao(
+            (0..400).map { index -> FavoriteEntity(galleryItem(index).uri, 1_000L - index) },
+        ),
+        clock,
+    )
+
+    private fun repositoryWithAnUnresolvedMiddleFavoritePage() = FakeMediaRepository(
+        (0 until 200).map { galleryItem(it) } + galleryItem(400),
+    )
+
+    @Test
+    fun emptyIntermediateFavoriteBatchDoesNotStrandNext() = runTest(main.testDispatcher) {
+        val items = (0 until 200).map { galleryItem(it) }
+        val target = galleryItem(400)
+        val repository = repositoryWithAnUnresolvedMiddleFavoritePage()
+        val viewModel = newViewModel(repository, favorites = danglingFavorites())
+        viewModel.start(ViewerSource.favorites(), items.last().uri)
+        awaitUntil { viewModel.state.value.item?.uri == items.last().uri }
+
+        viewModel.next()
+        awaitUntil { viewModel.state.value.item?.uri == target.uri }
+
+        assertEquals(200, viewModel.state.value.index)
+        assertEquals(201, viewModel.state.value.count)
+        assertFalse(viewModel.state.value.unavailable)
+        assertEquals(3, repository.batchRequests.size)
+        assertEquals(200, repository.batchRequests[1].size)
+        assertEquals(1, repository.batchRequests.last().size)
+    }
+
+    @Test
+    fun slideshowSkipsAnEmptyIntermediateFavoriteBatch() = runTest(main.testDispatcher) {
+        val items = (0 until 200).map { galleryItem(it) }
+        val target = galleryItem(400)
+        val viewModel = newViewModel(
+            repositoryWithAnUnresolvedMiddleFavoritePage(),
+            favorites = danglingFavorites(),
+        )
+        viewModel.start(ViewerSource.favorites(), items.last().uri)
+        awaitUntil { viewModel.state.value.item?.uri == items.last().uri }
+        viewModel.toggleSlideshow()
+
+        advanceTicksUntil("slideshow stopped at a merely unresolved batch") {
+            viewModel.state.value.item?.uri == target.uri
+        }
+        assertEquals(200, viewModel.state.value.index)
+        assertEquals(201, viewModel.state.value.count)
+        assertTrue(viewModel.state.value.slideshow)
+        advanceTicksUntil("slideshow did not stop at the resolved end of Favorites") {
+            !viewModel.state.value.slideshow
+        }
+        assertFalse(viewModel.state.value.slideshow)
+        assertEquals(target.uri, viewModel.state.value.item?.uri)
+        assertFalse(viewModel.state.value.unavailable)
+    }
+
+    @Test
+    fun deletingFavoriteBeforeConfirmedMissingBatchCannotCoerceAnEmptyRange() =
+        runTest(main.testDispatcher) {
+            val only = galleryItem(0)
+            val viewModel = newViewModel(
+                FakeMediaRepository(listOf(only)),
+                favorites = danglingFavorites(),
+            )
+            viewModel.start(ViewerSource.favorites(), only.uri)
+            awaitUntil { viewModel.state.value.item?.uri == only.uri }
+
+            viewModel.submitDeleteResult(listOf(only.uri))
+            awaitUntil { viewModel.state.value.item == null && !viewModel.state.value.loading }
+
+            assertEquals(0, viewModel.state.value.index)
+            assertEquals(0, viewModel.state.value.count)
+            assertFalse(viewModel.state.value.unavailable)
+        }
+
+    @Test
+    fun deletingTheLastResolvedFavoriteStillConsumesTheUnresolvedTailToAValidItem() =
+        runTest(main.testDispatcher) {
+            val items = (0 until 200).map { galleryItem(it) }
+            val target = galleryItem(400)
+            val repository = repositoryWithAnUnresolvedMiddleFavoritePage()
+            val viewModel = newViewModel(repository, favorites = danglingFavorites())
+            viewModel.start(ViewerSource.favorites(), items.last().uri)
+            awaitUntil { viewModel.state.value.item?.uri == items.last().uri }
+
+            viewModel.submitDeleteResult(listOf(items.last().uri))
+            awaitUntil { viewModel.state.value.item?.uri == target.uri }
+
+            assertEquals(target.uri, viewModel.state.value.item?.uri)
+            assertEquals(199, viewModel.state.value.index)
+            assertEquals(200, viewModel.state.value.count)
+            assertFalse(viewModel.state.value.loading)
+            assertFalse(viewModel.state.value.unavailable)
+            assertEquals(3, repository.batchRequests.size)
+            assertEquals(listOf(target.uri), repository.batchRequests.last())
+        }
 
     @Test
     fun anAbsentStartUriFinishesLoadingWithNoItem() = runTest(main.testDispatcher) {
@@ -743,7 +1037,7 @@ private class GatedRepository(private val delegate: FakeMediaRepository) :
         gate.countDown()
     }
 
-    override fun page(query: LibraryQuery, offset: Int, limit: Int): List<MediaItem> {
+    override fun pageAfter(query: LibraryQuery, after: MediaItem?, limit: Int): MediaResult<List<MediaItem>> {
         if (gated) {
             pageInFlight = true
             try {
@@ -752,6 +1046,6 @@ private class GatedRepository(private val delegate: FakeMediaRepository) :
                 pageInFlight = false
             }
         }
-        return delegate.page(query, offset, limit)
+        return delegate.pageAfter(query, after, limit)
     }
 }

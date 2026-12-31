@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.crowleysimon.gallery.data.FavoritesRepository
 import com.crowleysimon.gallery.data.MediaRepository
+import com.crowleysimon.gallery.data.MediaItems
+import com.crowleysimon.gallery.data.MediaResult
 import com.crowleysimon.gallery.data.SelectionController
 import com.crowleysimon.gallery.di.IoDispatcher
 import com.crowleysimon.gallery.domain.MediaItem
@@ -49,15 +51,24 @@ class ActionsViewModel @Inject constructor(
         _state.value = ActionsUiState(loading = true, requestedCount = uris.size)
 
         loadJob = viewModelScope.launch {
-            val items = withContext(ioDispatcher) { repository.items(uris) }
-            val favorite = items.singleOrNull()?.let { favorites.isFavorite(it.uri) } ?: false
-            if (requestGeneration != generation) return@launch
-            _state.value = ActionsUiState(
-                items = items,
-                favorite = favorite,
-                loading = false,
-                requestedCount = uris.size,
-            )
+            when (val result = withContext(ioDispatcher) { repository.itemsResult(uris) }) {
+                is MediaResult.Found -> {
+                    val items = result.value.items
+                    val favorite = items.singleOrNull()?.let { favorites.isFavorite(it.uri) } ?: false
+                    if (requestGeneration != generation) return@launch
+                    _state.value = ActionsUiState(
+                        items = items,
+                        favorite = favorite,
+                        loading = false,
+                        requestedCount = uris.size,
+                    )
+                }
+                else -> if (requestGeneration == generation) {
+                    // Unavailable and confirmed absent both leave actionable
+                    // media buttons out; neither resolves a missing URI.
+                    _state.value = ActionsUiState(loading = false, requestedCount = uris.size)
+                }
+            }
         }
     }
 

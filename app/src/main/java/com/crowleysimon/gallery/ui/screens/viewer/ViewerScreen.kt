@@ -60,6 +60,7 @@ import com.crowleysimon.gallery.domain.MediaItem
 import com.crowleysimon.gallery.domain.MediaType
 import com.crowleysimon.gallery.domain.ZoomRules
 import com.crowleysimon.family.ui.input.isInitialPress
+import com.crowleysimon.gallery.ui.components.MediaUnavailableBanner
 import com.crowleysimon.gallery.ui.nav.AppController
 import com.crowleysimon.gallery.ui.nav.HardwareKey
 import com.crowleysimon.gallery.ui.nav.Screen
@@ -143,7 +144,7 @@ fun ViewerRoute(
         // composition yet). Closing on that stale null would pop a viewer the
         // navigator just restored, so trust the view model's current value.
         val current = viewModel.state.value
-        if (!current.loading && current.item == null) onClose()
+        if (!current.loading && current.item == null && !current.unavailable) onClose()
     }
 
     ViewerScreen(
@@ -167,6 +168,7 @@ fun ViewerRoute(
             onSearch = { onSearch(currentUri) },
         ),
         controller = controller,
+        onRetry = viewModel::retry,
         videoSurface = { surfaceModifier ->
             (player as? ExoVideoPlayer)?.let { exo ->
                 ExoVideoSurface(player = exo.player, modifier = surfaceModifier)
@@ -204,6 +206,7 @@ fun ViewerScreen(
     modifier: Modifier = Modifier,
     controller: AppController? = null,
     clock: Clock = Clock.systemDefaultZone(),
+    onRetry: () -> Unit = {},
     videoSurface: @Composable (Modifier) -> Unit = {},
 ) {
     val focusRequester = remember { FocusRequester() }
@@ -371,6 +374,11 @@ fun ViewerScreen(
                     )
                 },
         ) {
+            MediaUnavailableBanner(
+                visible = state.unavailable,
+                onRetry = onRetry,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
             if (item != null) {
                 val video = item.type == MediaType.VIDEO
                 if (video) {

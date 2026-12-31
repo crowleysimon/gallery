@@ -61,6 +61,7 @@ import com.crowleysimon.family.ui.input.isInitialPress
 import com.crowleysimon.family.ui.input.literalDigit
 import com.crowleysimon.family.ui.input.numberedSemantics
 import com.crowleysimon.family.ui.input.shortcutNumberFor
+import com.crowleysimon.gallery.ui.components.MediaUnavailableBanner
 import com.crowleysimon.gallery.ui.nav.AppController
 import com.crowleysimon.gallery.ui.nav.HardwareKey
 import java.time.Clock
@@ -70,6 +71,7 @@ data class SearchCallbacks(
     val onOpenResult: (MediaItem) -> Unit,
     val onDetails: (MediaItem) -> Unit,
     val onClose: () -> Unit,
+    val onRetry: () -> Unit = {},
 )
 
 internal enum class SearchBackAction {
@@ -260,6 +262,8 @@ fun SearchScreen(
                 .testTag("search-field"),
         )
 
+        MediaUnavailableBanner(visible = state.unavailable, onRetry = callbacks.onRetry)
+
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             val selectedResult = state.results.getOrNull(selected)
             DpadList(
@@ -326,6 +330,8 @@ fun SearchScreen(
                         .align(Alignment.Center)
                         .testTag("search-loading"),
                 )
+
+                state.unavailable -> Unit
 
                 state.results.isEmpty() -> EmptyState(
                     title = stringResource(
@@ -445,6 +451,7 @@ fun SearchRoute(
                 viewModel.clear()
                 onClose()
             },
+            onRetry = viewModel::retry,
         ),
         controller = controller,
     )

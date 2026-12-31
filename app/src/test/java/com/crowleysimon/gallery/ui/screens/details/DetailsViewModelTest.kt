@@ -160,6 +160,24 @@ class DetailsViewModelTest {
     }
 
     @Test
+    fun providerFailureIsRetryableAndNotReportedAsConfirmedMissing() = runTest(main.testDispatcher) {
+        val item = galleryItem(3)
+        val repository = FakeMediaRepository(listOf(item)).apply { unavailable = true }
+        val viewModel = newViewModel(repository)
+
+        viewModel.start(item.uri)
+        awaitUntil { viewModel.state.value.unavailable }
+        assertTrue(viewModel.state.value.rows.isEmpty())
+
+        repository.unavailable = false
+        viewModel.retry()
+        awaitUntil { viewModel.state.value.title == item.name }
+
+        assertFalse(viewModel.state.value.unavailable)
+        assertTrue(viewModel.state.value.rows.isNotEmpty())
+    }
+
+    @Test
     fun aVanishedItemStillProducesAReadableTitleAndNoRows() = runTest(main.testDispatcher) {
         val viewModel = newViewModel(FakeMediaRepository())
 

@@ -52,6 +52,7 @@ import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.icons.FamilyIcons
 import com.crowleysimon.gallery.ui.components.LocalRootEntryFocus
 import com.crowleysimon.family.ui.components.MutedText
+import com.crowleysimon.gallery.ui.components.MediaUnavailableBanner
 import com.crowleysimon.gallery.ui.components.NumberedMenuDialog
 import com.crowleysimon.gallery.ui.components.NumberedMenuEntry
 import com.crowleysimon.gallery.ui.components.PartialAccessBanner
@@ -71,6 +72,7 @@ data class AlbumsCallbacks(
     val onSearch: () -> Unit = {},
     val onEmptyActions: () -> Unit = {},
     val onSlideshow: (Bucket) -> Unit = {},
+    val onRetry: () -> Unit = {},
 )
 
 private enum class AlbumsFocus { List, Banner, Tabs }
@@ -267,6 +269,7 @@ fun AlbumsScreen(
             )
         }
 
+        MediaUnavailableBanner(visible = state.unavailable, onRetry = callbacks.onRetry)
         val contentModifier = Modifier
             .weight(1f)
             .fillMaxWidth()
@@ -492,6 +495,7 @@ fun AlbumsRoute(
             onSearch = onSearch,
             onEmptyActions = onEmptyActions,
             onSlideshow = onSlideshow,
+            onRetry = viewModel::refresh,
         ),
         controller = controller,
     )

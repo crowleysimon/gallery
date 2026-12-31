@@ -15,7 +15,9 @@ import com.crowleysimon.gallery.data.AccessStateStore
 import com.crowleysimon.gallery.data.DeleteCoordinator
 import com.crowleysimon.gallery.data.FavoriteEntity
 import com.crowleysimon.gallery.data.FavoritesRepository
+import com.crowleysimon.gallery.data.MediaItems
 import com.crowleysimon.gallery.data.MediaRepository
+import com.crowleysimon.gallery.data.MediaResult
 import com.crowleysimon.gallery.data.MessageStore
 import com.crowleysimon.gallery.data.SettingsStore
 import com.crowleysimon.gallery.domain.DateGroupLabel
@@ -126,6 +128,68 @@ class FavoritesFlowTest {
     }
 
     @Test
+    fun largeFavoritesUseBatchedResolutionKeepOrderAndAppendPages() = runTest(main.testDispatcher) {
+        val items = (0 until 425).map { galleryItem(it) }
+        val repository = FakeMediaRepository(items)
+        val entities = items.mapIndexed { index, item ->
+            favorite(item.uri, Instant.parse("2026-10-20T10:00:00Z").minusSeconds(index.toLong()).toString())
+        }
+        val dao = FakeFavoriteDao(entities)
+        val accessStore = AccessStateStore().apply { update(AccessState.Full) }
+        val viewModel = newViewModel(repository, FavoritesRepository(dao, clock), accessStore)
+        awaitUntil { viewModel.state.value.total == 200 }
+        assertEquals(1, repository.batchRequests.size)
+        assertEquals(200, repository.batchRequests.single().size)
+        assertEquals(entities.take(200).map { it.uri }, viewModel.state.value.loadedItems().map { it.uri })
+        viewModel.loadMore()
+        awaitUntil { viewModel.state.value.loadedItems().size >= 400 }
+        assertEquals(2, repository.batchRequests.size)
+        assertEquals(200, repository.batchRequests[1].size)
+        assertEquals(entities.take(400).map { it.uri }, viewModel.state.value.loadedItems().map { it.uri })
+    }
+
+    @Test
+    fun cachedMetadataIsReusedUntilMediaStoreInvalidatesIt() = runTest(main.testDispatcher) {
+        val item = galleryItem(0)
+        val repository = FakeMediaRepository(listOf(item))
+        val dao = FakeFavoriteDao(listOf(favorite(item.uri, "2026-10-20T09:00:00Z")))
+        val accessStore = AccessStateStore().apply { update(AccessState.Full) }
+        val viewModel = newViewModel(repository, FavoritesRepository(dao, clock), accessStore)
+        awaitUntil { viewModel.state.value.total == 1 }
+        assertEquals(1, repository.batchRequests.size)
+
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals("Same media metadata stays cached", 1, repository.batchRequests.size)
+
+        repository.emitChange()
+        awaitUntil { repository.batchRequests.size == 2 }
+        assertEquals(listOf(item.uri), repository.batchRequests.last())
+    }
+
+    @Test
+    fun partialBatchFailureRetainsLastSnapshotAndNeverDeletesFavorites() = runTest(main.testDispatcher) {
+        val items = (0 until 202).map { galleryItem(it) }
+        val repository = FakeMediaRepository(items)
+        val dao = FakeFavoriteDao(items.mapIndexed { index, item ->
+            favorite(item.uri, Instant.parse("2026-10-20T10:00:00Z").minusSeconds(index.toLong()).toString())
+        })
+        val accessStore = AccessStateStore().apply { update(AccessState.Full) }
+        val viewModel = newViewModel(repository, FavoritesRepository(dao, clock), accessStore)
+        awaitUntil { viewModel.state.value.total == 200 }
+        val previous = viewModel.state.value.loadedItems()
+        repository.unavailableUris = setOf(items[201].uri)
+        viewModel.loadMore()
+        awaitUntil { viewModel.state.value.unavailable }
+        assertEquals(previous, viewModel.state.value.loadedItems())
+        assertEquals(202, dao.current().size)
+        repository.unavailableUris = emptySet()
+        viewModel.refresh()
+        awaitUntil { !viewModel.state.value.unavailable }
+        assertEquals(202, dao.current().size)
+    }
+
+    @Test
     fun favoritesKeepAddedAtOrderAndGroupByTheFavoritedDate() = runTest(main.testDispatcher) {
         val today = galleryItem(0, name = "today.jpg", timelineAtEpochSec = 1_500_000_000L)
         val yesterday = galleryItem(1, name = "yesterday.jpg", timelineAtEpochSec = 1_700_000_000L)
@@ -175,24 +239,21 @@ class FavoritesFlowTest {
         repository.itemsUnavailable = true
         val viewModel = newViewModel(repository, favorites, accessStore)
 
-        // The provider failure resolves to no rows: render that honestly but
-        // do not treat it as proof that both favorites were deleted.
-        awaitUntil { !viewModel.state.value.loading && viewModel.state.value.total == 0 }
+        // Unavailable returns no resolved rows but never treats them as missing.
+        awaitUntil { !viewModel.state.value.loading && viewModel.state.value.unavailable }
+        assertTrue(viewModel.state.value.loadedItems().isEmpty())
         advanceUntilIdle()
         assertEquals(2, dao.current().size)
         assertEquals(setOf(valid.uri, gone.uri), dao.current().map { it.uri }.toSet())
 
-        // A caller resolving an empty (or simply unrelated) library must not
-        // prune the whole snapshot either.
-        viewModel.pruneIfFullAccess(emptyList())
-        advanceUntilIdle()
-        viewModel.pruneIfFullAccess(listOf("content://media/external/images/media/404"))
+        viewModel.refresh()
         advanceUntilIdle()
         assertEquals(2, dao.current().size)
 
         // The provider recovers: now a genuinely dangling row may be pruned.
         repository.itemsUnavailable = false
         viewModel.refresh()
+        awaitUntil { viewModel.state.value.total == 1 }
         awaitUntil { dao.current().map { it.uri } == listOf(valid.uri) }
         assertEquals(1, dao.current().size)
     }
@@ -238,8 +299,6 @@ class FavoritesFlowTest {
         assertTrue(viewModel.state.value.partialAccess)
         assertEquals(2, dao.current().size)
 
-        viewModel.pruneIfFullAccess(listOf(valid.uri))
-        advanceUntilIdle()
         assertEquals(2, dao.current().size)
 
         accessStore.update(AccessState.Full)
@@ -483,6 +542,42 @@ class FavoritesFlowTest {
         }
 
     @Test
+    fun mediaChangeDuringEquivalentUncachedWindowStillRevalidates() = runTest(main.testDispatcher) {
+        val original = galleryItem(0, name = "old-name.jpg")
+        val updated = galleryItem(0, name = "updated-name.jpg")
+        val delegate = FakeMediaRepository(listOf(original))
+        val repository = GatedItemsRepository(delegate)
+        val io = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val favorites = FavoritesRepository(
+            FakeFavoriteDao(listOf(favorite(original.uri, "2026-10-20T10:00:00Z"))),
+            clock,
+        )
+        repository.blockItems()
+        val viewModel = newViewModel(
+            repository,
+            favorites,
+            AccessStateStore().apply { update(AccessState.Full) },
+            ioDispatcher = io,
+        )
+        try {
+            awaitUntil { repository.itemsInFlight }
+            delegate.remove(original.uri)
+            delegate.add(updated)
+            delegate.emitChange()
+            runCurrent()
+
+            repository.release()
+            awaitUntil { viewModel.state.value.loadedItems().singleOrNull()?.name == updated.name }
+
+            assertEquals("metadata change must bypass the old equivalent in-flight window", 2, delegate.batchRequests.size)
+            assertFalse(viewModel.state.value.unavailable)
+        } finally {
+            repository.release()
+            io.close()
+        }
+    }
+
+    @Test
     fun gridColumnsFollowSettings() = runTest(main.testDispatcher) {
         val item = galleryItem(0)
         val settings = newSettings()
@@ -510,8 +605,8 @@ private class FlakyItemsRepository(
     @Volatile
     var itemsUnavailable = false
 
-    override fun items(uris: List<String>): List<MediaItem> =
-        if (itemsUnavailable) emptyList() else delegate.items(uris)
+    override fun itemsResult(uris: Collection<String>): MediaResult<MediaItems> =
+        if (itemsUnavailable) MediaResult.Unavailable() else delegate.itemsResult(uris)
 }
 
 /** Blocks [items] on a real IO thread so a favorite can be toggled mid-refresh. */
@@ -535,7 +630,7 @@ private class GatedItemsRepository(
         gate.countDown()
     }
 
-    override fun items(uris: List<String>): List<MediaItem> {
+    override fun itemsResult(uris: Collection<String>): MediaResult<MediaItems> {
         if (gated) {
             itemsInFlight = true
             try {
@@ -544,6 +639,6 @@ private class GatedItemsRepository(
                 itemsInFlight = false
             }
         }
-        return delegate.items(uris)
+        return delegate.itemsResult(uris)
     }
 }

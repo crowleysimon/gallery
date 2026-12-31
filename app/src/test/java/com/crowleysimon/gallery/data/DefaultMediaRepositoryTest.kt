@@ -6,6 +6,7 @@ import com.crowleysimon.gallery.domain.MediaFilter
 import com.crowleysimon.gallery.domain.MediaItem
 import com.crowleysimon.gallery.domain.MediaType
 import com.crowleysimon.gallery.domain.SortOrder
+import com.crowleysimon.gallery.testing.*
 import com.crowleysimon.gallery.testing.FakeMediaStoreSource
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -67,8 +68,8 @@ class DefaultMediaRepositoryTest {
         val page = repository.page(LibraryQuery(sort = SortOrder.NAME), 0, 10)
 
         assertEquals(
-            "same lowercase name falls back to newest first, ignoring dates otherwise",
-            listOf(3L, 2L, 4L, 1L),
+            "raw names are ordered before timeline; identical names fall back to newest first",
+            listOf(3L, 1L, 2L, 4L),
             page.map { it.id },
         )
     }
@@ -166,7 +167,7 @@ class DefaultMediaRepositoryTest {
         SortOrder.entries.forEach { sort ->
             val query = LibraryQuery(sort = sort)
             val full = repository.page(query, 0, 100)
-            assertEquals("$sort full list must contain every row", 21, full.size)
+            assertEquals("$sort full list must contain every row", seed.size, full.size)
             assertEquals(
                 "$sort full list must not contain duplicates",
                 full.size,

@@ -52,7 +52,7 @@ class SearchScreenTest {
     private val details = mutableListOf<MediaItem>()
     private lateinit var controller: AppController
 
-    private fun setScreen(initial: SearchUiState = SearchUiState()) {
+    private fun setScreen(initial: SearchUiState = SearchUiState(), onRetry: () -> Unit = {}) {
         state = initial
         controller = AppController(Navigator())
         composeRule.setContent {
@@ -64,6 +64,7 @@ class SearchScreenTest {
                         onOpenResult = { opened += it },
                         onDetails = { details += it },
                         onClose = { closeCalls++ },
+                        onRetry = onRetry,
                     ),
                     controller = controller,
                     clock = clock,
@@ -304,6 +305,15 @@ class SearchScreenTest {
         composeRule.onAllNodesWithText("20 Oct 2026", substring = true).assertCountEquals(2)
         composeRule.onAllNodesWithText("Photo", substring = true).assertCountEquals(1)
         composeRule.onAllNodesWithText("Video", substring = true).assertCountEquals(1)
+    }
+
+    @Test
+    fun anUnavailableSearchOffersRetryRatherThanAnEmptyResult() {
+        var retries = 0
+        setScreen(SearchUiState(query = "img", unavailable = true), onRetry = { retries++ })
+        composeRule.onNodeWithTag("media-unavailable").assertExists()
+        composeRule.onNodeWithText("Retry").performClick()
+        assertEquals(1, retries)
     }
 
     @Test
