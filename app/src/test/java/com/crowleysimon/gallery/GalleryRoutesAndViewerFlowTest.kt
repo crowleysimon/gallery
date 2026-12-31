@@ -1,5 +1,6 @@
 package com.crowleysimon.gallery
 
+import androidx.compose.ui.test.onAllNodesWithText
 import com.crowleysimon.gallery.testing.FlowTestBase
 import com.crowleysimon.gallery.testing.robots.activity.AlbumsRobot
 import com.crowleysimon.gallery.testing.robots.activity.DetailsRobot
@@ -53,7 +54,9 @@ class GalleryRoutesAndViewerFlowTest : FlowTestBase() {
         actions.awaitOpen()
         actions.openDetailsFromViewerWithClick()
         details.awaitTitle()
-        viewer.awaitItem("alpaca.jpg")
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("alpaca.jpg").fetchSemanticsNodes().size == 2
+        }
 
         details.close()
         viewer.awaitItem("alpaca.jpg")

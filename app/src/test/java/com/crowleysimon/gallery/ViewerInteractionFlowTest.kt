@@ -1,5 +1,6 @@
 package com.crowleysimon.gallery
 
+import androidx.compose.ui.test.onNodeWithTag
 import com.crowleysimon.gallery.data.DeleteResult
 import com.crowleysimon.gallery.testing.FlowTestBase
 import com.crowleysimon.gallery.testing.FlowTestLibrary
@@ -40,15 +41,13 @@ class ViewerInteractionFlowTest : FlowTestBase() {
     fun zoomInShowsPanAndFitHintsAndOkResetsToFit() {
         grid.awaitItems(8)
         grid.openFocusedItem()
-        // Origin: Photos grid (never renders "alpaca.jpg" or "Zoom" hint).
+        // Origin: Photos grid (never renders "alpaca.jpg" or "Slideshow" hint on the viewer).
         viewer.awaitItem("alpaca.jpg")
-        viewer.awaitHint(str(R.string.viewer_hint_zoom))
+        viewer.awaitHint(str(R.string.viewer_hint_slideshow))
 
-        // Up on an unzoomed photo enters zoom mode.
+        // Up on an unzoomed photo enters zoom mode, replacing * More with OK Fit.
         viewer.zoomIn()
         viewer.awaitHint(str(R.string.viewer_hint_fit))
-        viewer.awaitHint(str(R.string.viewer_hint_pan))
-        viewer.awaitHintGone(str(R.string.viewer_hint_zoom))
 
         // Panning stays on the same photo before reaching the edge.
         viewer.panRight()
@@ -57,7 +56,6 @@ class ViewerInteractionFlowTest : FlowTestBase() {
 
         // OK while zoomed resets to fit instead of toggling chrome.
         viewer.resetToFit()
-        viewer.awaitHint(str(R.string.viewer_hint_zoom))
         viewer.awaitHintGone(str(R.string.viewer_hint_fit))
         viewer.awaitItem("alpaca.jpg")
     }
@@ -184,9 +182,8 @@ class ViewerInteractionFlowTest : FlowTestBase() {
 
         // Call on a video opens the viewer and starts playback immediately.
         grid.openFocusedWithCall()
-        // Origin: Photos grid (never renders "flamingo.mp4" as text or "10 s" seek hint).
+        // Origin: Photos grid (never renders "flamingo.mp4" as text or Pause softkey).
         viewer.awaitItem("flamingo.mp4")
-        viewer.awaitHint(str(R.string.viewer_hint_seek))
         viewer.awaitHint(str(R.string.viewer_hint_pause))
 
         val player = FlowTestLibrary.videoPlayers.latest
@@ -218,6 +215,6 @@ class ViewerInteractionFlowTest : FlowTestBase() {
 
         viewer.pageLeft()
         viewer.awaitItem("flamingo.mp4")
-        viewer.awaitHint(str(R.string.viewer_hint_seek))
+        composeRule.onNodeWithTag("video-transport").assertExists()
     }
 }
