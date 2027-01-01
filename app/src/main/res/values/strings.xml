@@ -14,7 +14,7 @@
     <string name="permission_not_requested_body">Gallery shows the photos and videos stored on this phone. Android will ask for access next. Nothing leaves your device.</string>
     <string name="permission_denied_title">Access is turned off</string>
     <string name="permission_denied_body">Gallery cannot see your photos or videos. Open app settings, allow Photos and videos access, then return here.</string>
-    <string name="permission_grant">Grant access</string>
+    <string name="permission_grant">Continue</string>
     <string name="permission_open_settings">Open app settings</string>
 
     <!-- Roots -->
