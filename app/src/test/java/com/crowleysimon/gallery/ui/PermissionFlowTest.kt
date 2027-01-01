@@ -9,6 +9,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -81,8 +84,16 @@ class PermissionFlowTest {
 
         composeRule.runOnIdle { assertEquals(1, requested) }
 
+        composeRule.onNode(
+            hasText("Continue") and hasAnyAncestor(hasTestTag("hint-Call")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
         composeRule.onNodeWithTag("hint-Call").performClick()
         composeRule.runOnIdle { assertEquals(2, requested) }
+        composeRule.onNode(
+            hasText("Continue") and hasAnyAncestor(hasTestTag("hint-OK")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
         composeRule.onNodeWithTag("hint-OK").assertExists()
         composeRule.onNodeWithTag("hint-Back").assertDoesNotExist()
     }
